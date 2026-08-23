@@ -19,7 +19,8 @@ python -m mvur my-project     # phase 1: finders -> findings.jsonl
 A single model has systematic blind spots — an entire class of bug it does not
 look for, no matter how the prompt is phrased. Those blind spots are correlated
 inside one model family and much less correlated across families. In the eval
-below every finder missed most bugs on its own; together they covered 12 of 15.
+below no single finder found more than 8 of the 15 bugs; together they covered
+12.
 
 **Finder to judge is the point, not the fan-out.** More models alone means more
 false positives: the ensemble produced 151 findings for 15 bugs. What makes the
@@ -88,6 +89,9 @@ commit that introduced them, and MVUR reviews that commit's diff — exactly the
 situation of "review the PR that introduced this bug". A hit is a finding in the
 same file within 5 lines of the faulty lines; `precision` = line hits / all
 findings, `off-target` = findings pointing at some other file entirely.
+`recall@top5` only counts a hit among the finder's 5 strongest findings per case
+(ranked by severity, then confidence) — the defence against a shotgun that hits
+by volume.
 
 **Caveats.** 15 cases is a small sample and the models are the August 2026
 lineup, so treat the ordering as indicative, not as a benchmark. Finder
@@ -99,6 +103,8 @@ Cursor subscription or ran locally, not that the model is free. The harness that
 produced this table is in [eval/](eval/).
 
 ## 4. Quick start
+
+Requires Python 3.12+.
 
 ```bash
 git clone <this-repo> mvur && cd mvur
@@ -162,8 +168,9 @@ advances `mvur/last` with `--advance-tag --judge-json`.
 
 `hooks/mvur_merge_reminder.py` prints a reminder when you are about to
 `git merge`, or to `git push` something mentioning `main` or `master`, in an
-MVUR-managed repo that has commits after `mvur/last`. It never blocks (it always
-exits 0). Register it in `.claude/settings.json`:
+MVUR-managed repo that has commits after `mvur/last` — or no `mvur/last` tag at
+all, meaning it has never been reviewed. It never blocks (it always exits 0).
+Register it in `.claude/settings.json`:
 
 ```json
 {"hooks": {"PreToolUse": [{"matcher": "Bash",
@@ -180,8 +187,9 @@ explicitly** — otherwise it will not find the config and will stay silent.
 Each entry in `config/models.json` is one finder: a model, a `dimension` (which
 prompt from `prompts/` it runs — `correctness`, `security`, `contracts`,
 `testgap`), and pricing used for the cost estimate and the cost ceiling. Keys are
-read from `api_key_env` first, then from an optional `key_file`;
-`api_key_literal` exists only for local endpoints that need no auth at all.
+resolved in this order: `api_key_literal` (which exists only for local endpoints
+that need no auth at all), then the environment variable named by
+`api_key_env`, then an optional `key_file`.
 
 **`openai-compatible`** — any chat-completions endpoint: OpenAI, DeepSeek,
 Gemini's OpenAI-compatible API, OpenRouter, a local Ollama. Provider quirks go
@@ -211,8 +219,9 @@ the official CLI; check that your plan covers this usage. Setup:
 - **8000 changed lines per run.** Above that the runner exits 3 and asks you to
   split the range — oversized bundles cost quality, not just money.
 - **Windows was the first platform.** It is plain Python and git everywhere
-  else, but the `cursor-cli` provider resolves the agent binary through a
-  Windows-specific path; the other providers are portable.
+  else; the only Windows-flavoured piece left is the `cursor-cli` provider's
+  last-resort binary lookup, which falls back to the default Windows install
+  path when `MVUR_CURSOR_AGENT` is unset and `cursor-agent` is not on `PATH`.
 - **Local git ranges only.** No PR, forge or CI integration — MVUR reviews a
   range in a repo on your disk.
 - Secrets are filtered out of the bundle (`.env`, `secrets/`, `*.pem`, `*.key`

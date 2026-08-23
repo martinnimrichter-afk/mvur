@@ -19,8 +19,8 @@ nothing else in the provider is platform-specific.
 
 ## 2. Authenticate
 
-Log in once with the CLI's own login command, and — separately — make
-`CURSOR_API_KEY` available to MVUR:
+Log in once with `cursor-agent login` (check `cursor-agent --help` if it has been
+renamed), and — separately — make `CURSOR_API_KEY` available to MVUR:
 
 ```bash
 export CURSOR_API_KEY=...
@@ -33,8 +33,9 @@ configured), loading `config/models.json` fails before any review starts.
 
 ## 3. Pick model ids
 
-The CLI's model list command shows the ids your plan can use. Whatever it prints
-goes verbatim into the `model` field of a finder entry:
+`cursor-agent models` lists the ids your plan can use (again, `cursor-agent
+--help` if the command has moved). Whatever it prints goes verbatim into the
+`model` field of a finder entry:
 
 ```json
 {
@@ -66,7 +67,7 @@ Batch 4 of the bug-replay eval used this split, one model family per dimension:
 | `correctness` | `deepseek-v4-flash` | direct API |
 | `correctness` | `gemini-3.1-pro` | Cursor |
 | `contracts` | `gpt-5.6-sol-medium` | Cursor |
-| `security` | `kimi-k3-high` | Cursor in the shipped example config |
+| `security` | `kimi-k3-high` | direct API in this batch; Cursor in the example config |
 | `testgap` | a local 35B qwen | local Ollama |
 
 Two finders on `correctness` is intentional: it is the dimension that produced

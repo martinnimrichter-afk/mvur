@@ -30,19 +30,20 @@ declare a finding true.
      `*.pem`, `*.key`) are dropped from both the file list and the diff, and are
      reported in `run_meta.json` as `skipped_files`. Whatever survives is then
      scrubbed for key-shaped strings (`sk-...`, `AKIA...`, `ghp_...`, `xox...`,
-     `AIza...`, bearer tokens, PEM private key headers), which are replaced with
-     `[REDACTED-SECRET]`.
+     `AIza...`, `api_key=...` / `api-key: ...` assignments, bearer tokens, PEM
+     private key headers), which are replaced with `[REDACTED-SECRET]`.
 4. **Estimate the cost before calling anything.** Context tokens in, each
    finder's `max_output_tokens` out, at the configured prices. Over
    `cost_ceiling_usd` the run stops with exit 4 and no API call is made.
 5. **Fan out.** Every finder runs in its own thread with its dimension prompt
    plus the shared output contract. A retryable-looking failure (gateway
    timeout, rate limit, an empty `cursor-agent` response) is retried once after a
-   backoff. Output that is not valid JSONL earns one re-ask that repeats the
-   contract; if a model returns one pretty-printed JSON object or an array
-   instead of JSONL, the parser accepts that as a fallback rather than losing the
-   findings. A finder that still fails is marked `failed` in `run_meta.json` and
-   the run continues with the rest.
+   backoff. A response that yields **zero** valid findings *and* parse errors
+   earns one re-ask that repeats the contract — a partly malformed response is
+   kept as-is, with its good lines and its errors. If a model returns one
+   pretty-printed JSON object or an array instead of JSONL, the parser accepts
+   that as a fallback rather than losing the findings. A finder that still fails
+   is marked `failed` in `run_meta.json` and the run continues with the rest.
 6. **Write the output** to `out/<timestamp>-<repo>/` — `findings.jsonl`,
    `context.md`, `run_meta.json`, `raw-<finder>.txt` — and append one line to
    `eval_log.jsonl`.
@@ -163,7 +164,8 @@ than invent filler.
 | `evidence` | array of strings | quoted lines actually read, e.g. `"a.py:42 if not x:"` |
 | `fix` | string | optional, only if there is a concrete one worth stating |
 | `dedupe_key` | string | optional; stable key to help merge duplicates across dimensions |
-| `id`, `finder` | string | filled in by the parser when absent |
+| `id` | string | optional; the parser generates `<finder>-NNN` when absent |
+| `finder` | string | never sent by the model — the parser always stamps it |
 
 Required fields are `status`, `severity`, `category`, `title`, `path`,
 `start_line`, `impact`, `evidence`; a line missing any of them, or carrying an

@@ -14,14 +14,14 @@ def _cfg(n=2):
     return Config(finders=fs, repos={}, cost_ceiling_usd=2.0)
 
 def _fake_client_factory(reply_map):
-    """reply_map: finder poradove cislo -> text odpovedi nebo Exception"""
+    """reply_map: finder sequence number -> response text or Exception"""
     calls = {"n": 0}
     class FakeClient:
         def __init__(self, base_url, api_key, timeout):
             self._i = calls["n"]; calls["n"] += 1
         class chat:  # noqa
             pass
-    # jednodussi: monkeypatchneme finders._call_model primo — viz implementace
+    # simpler: monkeypatch finders._call_model directly — see implementation
     return FakeClient
 
 def test_all_finders_return_findings(monkeypatch):
@@ -54,7 +54,7 @@ def test_invalid_jsonl_retried_once(monkeypatch):
 
 def test_cost_ceiling_blocks(monkeypatch):
     cfg = _cfg()
-    big_ctx = "x" * 40_000_000  # ~10M tokenu -> nad strop
+    big_ctx = "x" * 40_000_000  # ~10M tokens -> over the ceiling
     with pytest.raises(finders.CostCeilingExceeded):
         finders.run_finders(cfg, big_ctx, prompts_dir=finders.DEFAULT_PROMPTS)
 
@@ -120,7 +120,7 @@ def test_prompts_exist_and_have_sections():
     assert "JSONL" in contract_text
 
 
-# --- cursor-cli provider (2026-08-21: Cursor predplatne jako kanal pro findery) ---
+# --- cursor-cli provider (2026-08-21: Cursor subscription as a channel for finders) ---
 
 def _cursor_cfg():
     return FinderCfg(name="gemini-correctness", provider="cursor-cli", base_url="",
@@ -130,8 +130,8 @@ def _cursor_cfg():
 
 
 def test_cursor_cli_provider_pipes_prompt_via_stdin_and_returns_text(monkeypatch):
-    """Prompt jde pres stdin (Windows argv limit ~32k, diffy jsou vetsi),
-    model + print flagy v argv, CURSOR_API_KEY v env subprocesu."""
+    """Prompt goes via stdin (Windows argv limit ~32k, diffs are bigger),
+    model + print flags in argv, CURSOR_API_KEY in the subprocess env."""
     captured = {}
 
     def fake_run(cmd, **kwargs):
@@ -148,7 +148,7 @@ def test_cursor_cli_provider_pipes_prompt_via_stdin_and_returns_text(monkeypatch
     assert "--model" in captured["cmd"] and "gemini-3.1-pro" in captured["cmd"]
     assert "-p" in captured["cmd"] and "--trust" in captured["cmd"]
     assert captured["env"]["CURSOR_API_KEY"] == "crsr_test"
-    assert tokens_in > 0 and tokens_out > 0  # odhad len/4 — CLI usage nehlasi
+    assert tokens_in > 0 and tokens_out > 0  # estimate len/4 — CLI doesn't report usage
 
 
 def test_cursor_cli_nonzero_rc_raises_without_key_in_message(monkeypatch):
@@ -158,7 +158,7 @@ def test_cursor_cli_nonzero_rc_raises_without_key_in_message(monkeypatch):
     monkeypatch.setattr(finders.subprocess, "run", fake_run)
     with pytest.raises(RuntimeError) as e:
         finders._call_model(_cursor_cfg(), "SYS", "USER")
-    assert "crsr_test" not in str(e.value)  # klic nikdy do chybove hlasky
+    assert "crsr_test" not in str(e.value)  # key never goes into the error message
     assert "boom stderr" in str(e.value)
 
 
@@ -169,7 +169,7 @@ def test_cursor_cli_flows_through_run_finders(monkeypatch):
     res = finders.run_finders(cfg, "CTX", prompts_dir=finders.DEFAULT_PROMPTS)
     r = res.results["gemini-correctness"]
     assert not r.failed and len(r.findings) == 1
-    assert r.cost_usd == 0  # predplaceny pool, cena 0
+    assert r.cost_usd == 0  # prepaid pool, cost 0
 
 
 def test_cursor_cli_empty_stdout_raises_retryable(monkeypatch):
@@ -206,4 +206,4 @@ def test_cursor_cli_calls_are_serialized(monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=2) as ex:
         list(ex.map(lambda _: finders._call_cursor_cli(_cursor_cfg(), "S", "U"), range(4)))
-    assert concurrent["max"] == 1  # nikdy 2 agent procesy naraz
+    assert concurrent["max"] == 1  # never 2 agent processes at once

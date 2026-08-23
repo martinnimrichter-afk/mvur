@@ -38,7 +38,7 @@ def test_missing_key_raises_without_leaking(tmp_path, monkeypatch):
     _write_cfg(tmp_path, monkeypatch)
     with pytest.raises(RuntimeError) as e:
         load_config(tmp_path)
-    assert "sk-" not in str(e.value)  # zadny secret v chybe
+    assert "sk-" not in str(e.value)  # no secret leaks into the error
 
 def test_disabled_finder_excluded(tmp_path, monkeypatch):
     _write_cfg(tmp_path, monkeypatch)
@@ -51,7 +51,7 @@ def test_disabled_finder_excluded(tmp_path, monkeypatch):
 
 
 def test_extra_body_default_empty_and_parsed(tmp_path, monkeypatch):
-    """DeepSeek V4: bez extra_body thinking ON -> prazdny content (eval 2026-08-20)."""
+    """DeepSeek V4: without extra_body, thinking is ON -> empty content (eval 2026-08-20)."""
     _write_cfg(tmp_path, monkeypatch)
     monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-env-123")
     assert load_config(tmp_path).finders[0].extra_body == {}

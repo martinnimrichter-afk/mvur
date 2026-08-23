@@ -47,7 +47,7 @@ def test_long_file_not_inlined(tmp_path):
     (root / "big.py").write_text("\n".join(f"x{i} = {i}" for i in range(600)),
                                  encoding="utf-8")
     b = build_context(root, DIFF, ["big.py"])
-    assert "big.py" not in b.files  # jen diff hunky, cely soubor ne
+    assert "big.py" not in b.files  # only diff hunks, not the whole file
 
 def test_secret_path_diff_section_dropped(tmp_path):
     root = _mkrepo(tmp_path)

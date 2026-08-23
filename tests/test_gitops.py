@@ -22,7 +22,7 @@ def test_resolve_range_explicit(repo):
 def test_resolve_range_without_tag_raises_with_hint(repo):
     with pytest.raises(RuntimeError) as e:
         gitops.resolve_range(str(repo), None, dirty=False)
-    assert "mvur/last" in str(e.value)  # napovi, jak tag zalozit
+    assert "mvur/last" in str(e.value)  # hints how to create the tag
 
 def test_resolve_range_malformed_explicit_raises(repo):
     with pytest.raises(ValueError) as e:
@@ -39,7 +39,7 @@ def test_tag_default_and_advance(repo):
     assert "return 2" in gitops.get_diff(str(repo), spec)
     gitops.advance_tag(str(repo))
     spec2 = gitops.resolve_range(str(repo), None, dirty=False)
-    assert gitops.changed_files(str(repo), spec2) == []  # tag na HEAD -> nic noveho
+    assert gitops.changed_files(str(repo), spec2) == []  # tag at HEAD -> nothing new
 
 def test_worktree_create_and_cleanup(repo):
     wt = gitops.make_worktree(str(repo), "HEAD")
@@ -49,7 +49,7 @@ def test_worktree_create_and_cleanup(repo):
 
 def test_dirty_mode_uses_working_tree(repo):
     _git(repo, "tag", gitops.TAG)
-    (repo / "a.py").write_text("def f():\n    return 99\n", encoding="utf-8")  # bez commitu
+    (repo / "a.py").write_text("def f():\n    return 99\n", encoding="utf-8")  # without a commit
     spec = gitops.resolve_range(str(repo), None, dirty=True)
     assert spec.dirty is True
     assert "return 99" in gitops.get_diff(str(repo), spec)

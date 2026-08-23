@@ -1,0 +1,87 @@
+{
+  "cost_ceiling_usd": 2.0,
+  "_readme": "Copy to models.json. Keys come from env vars only (api_key_env). provider = 'openai-compatible' (any chat-completions endpoint: OpenAI, DeepSeek, Gemini OpenAI-compat, OpenRouter, Ollama) or 'cursor-cli' (cursor-agent CLI print mode, your own Cursor subscription). dimension = which prompt in prompts/ the finder runs (correctness | security | contracts | testgap).",
+  "finders": [
+    {
+      "name": "deepseek-correctness",
+      "provider": "openai-compatible",
+      "base_url": "https://api.deepseek.com",
+      "api_key_env": "DEEPSEEK_API_KEY",
+      "model": "deepseek-v4-flash",
+      "dimension": "correctness",
+      "max_output_tokens": 12000,
+      "price_in_per_m": 0.14,
+      "price_out_per_m": 0.28,
+      "enabled": true,
+      "extra_body": {
+        "thinking": {
+          "type": "disabled"
+        }
+      },
+      "_note": "DeepSeek V4 has thinking ON by default; it silently eats max_tokens and returns empty content. Keep it disabled for finders."
+    },
+    {
+      "name": "gemini-correctness-cursor",
+      "provider": "cursor-cli",
+      "base_url": "",
+      "api_key_env": "CURSOR_API_KEY",
+      "model": "gemini-3.1-pro",
+      "dimension": "correctness",
+      "max_output_tokens": 8000,
+      "price_in_per_m": 0,
+      "price_out_per_m": 0,
+      "enabled": true,
+      "_note": "Cursor subscription pool via cursor-agent CLI. price 0 = covered by your plan, not free. Widest model choice per price we found (Aug 2026)."
+    },
+    {
+      "name": "gpt-contracts-cursor",
+      "provider": "cursor-cli",
+      "base_url": "",
+      "api_key_env": "CURSOR_API_KEY",
+      "model": "gpt-5.6-sol-medium",
+      "dimension": "contracts",
+      "max_output_tokens": 8000,
+      "price_in_per_m": 0,
+      "price_out_per_m": 0,
+      "enabled": true
+    },
+    {
+      "name": "kimi-security-cursor",
+      "provider": "cursor-cli",
+      "base_url": "",
+      "api_key_env": "CURSOR_API_KEY",
+      "model": "kimi-k3-high",
+      "dimension": "security",
+      "max_output_tokens": 8000,
+      "price_in_per_m": 0,
+      "price_out_per_m": 0,
+      "enabled": true
+    },
+    {
+      "name": "openai-security",
+      "provider": "openai-compatible",
+      "base_url": "https://api.openai.com/v1",
+      "api_key_env": "OPENAI_API_KEY",
+      "model": "gpt-5.6",
+      "dimension": "security",
+      "max_output_tokens": 8000,
+      "price_in_per_m": 2.5,
+      "price_out_per_m": 10.0,
+      "enabled": false,
+      "_note": "Example of a direct vendor API finder. Enable if you do not use Cursor."
+    },
+    {
+      "name": "ollama-testgap",
+      "provider": "openai-compatible",
+      "base_url": "http://localhost:11434/v1",
+      "api_key_literal": "ollama",
+      "model": "qwen3.5:35b",
+      "dimension": "testgap",
+      "max_output_tokens": 8000,
+      "price_in_per_m": 0,
+      "price_out_per_m": 0,
+      "enabled": true,
+      "_note": "Local Ollama, no key. Any model with >=64k context works; smaller models produce more noise."
+    }
+  ]
+}

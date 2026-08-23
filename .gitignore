@@ -9,3 +9,6 @@ eval/eval_log.jsonl
 eval/results.jsonl
 eval/cases.jsonl
 eval/config/repos.json
+config/models.json
+config/repos.json
+eval_log.jsonl

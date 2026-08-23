@@ -1,0 +1,11 @@
+out/
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+eval/repos/
+eval/out/
+eval/eval_log.jsonl
+eval/results.jsonl
+eval/cases.jsonl
+eval/config/repos.json

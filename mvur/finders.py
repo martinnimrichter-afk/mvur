@@ -8,6 +8,7 @@ cost accounting.
 """
 from __future__ import annotations
 import os
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -84,11 +85,22 @@ def estimate_cost(cfg: Config, context_text: str) -> float:
 # bigger), --trust is required for headless use (otherwise a Workspace
 # Trust prompt blocks). JSON discipline and read-only behaviour verified
 # with gemini-3.1-pro / gpt-5.6-sol / kimi-k3.
-_CURSOR_AGENT_CMD = str(Path(os.environ.get("LOCALAPPDATA", "")) / "cursor-agent" / "agent.cmd")
 _CURSOR_TIMEOUT_S = 600
 # Two concurrent agent processes race on writing ~/.cursor/cli-config.json
 # (EPERM rename), so cursor-cli calls are serialized. Slower, but reliable.
 _CURSOR_LOCK = threading.Lock()
+
+
+def _cursor_agent_cmd() -> str:
+    """Locate the cursor-agent CLI: MVUR_CURSOR_AGENT env var first, then
+    `cursor-agent` on PATH, then the default Windows install location."""
+    override = os.environ.get("MVUR_CURSOR_AGENT", "").strip()
+    if override:
+        return override
+    found = shutil.which("cursor-agent")
+    if found:
+        return found
+    return str(Path(os.environ.get("LOCALAPPDATA", "")) / "cursor-agent" / "agent.cmd")
 
 
 def _call_cursor_cli(finder_cfg: FinderCfg, system: str, user: str) -> tuple[str, int, int]:
@@ -100,7 +112,7 @@ def _call_cursor_cli(finder_cfg: FinderCfg, system: str, user: str) -> tuple[str
     env = {**os.environ, "CURSOR_API_KEY": finder_cfg.api_key}
     with _CURSOR_LOCK, tempfile.TemporaryDirectory(prefix="mvur_cursor_") as tmpdir:
         r = subprocess.run(
-            [_CURSOR_AGENT_CMD, "-p", "--output-format", "text", "--trust",
+            [_cursor_agent_cmd(), "-p", "--output-format", "text", "--trust",
              "--model", finder_cfg.model],
             input=prompt, capture_output=True, text=True, encoding="utf-8",
             errors="replace", env=env, cwd=tmpdir, timeout=_CURSOR_TIMEOUT_S)

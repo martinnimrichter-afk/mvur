@@ -76,9 +76,11 @@ Batch 4, 15 cases, August 2026 models:
 | deepseek-correctness | 15 | 0.533 (8) | 0.533 (8) | 0.933 (14) | 4.7 (70) | 0.114 | 28 | 0.0262 | 0.0033 |
 | gemini-correctness (Cursor) | 14 (+1 fail) | 0.429 (6) | 0.429 (6) | 0.643 (9) | 2.0 (28) | 0.214 | 13 | 0.0 | 0.0 |
 | gpt-contracts (Cursor) | 14 (+1 fail) | 0.357 (5) | 0.357 (5) | 0.571 (8) | 1.3 (18) | 0.278 | 7 | 0.0 | 0.0 |
-| kimi-security | 15 | 0.2 (3) | 0.2 (3) | 0.6 (9) | 1.0 (15) | 0.2 | 6 | 0.5665 | 0.1888 |
+| kimi-security [^1] | 15 | 0.2 (3) | 0.2 (3) | 0.6 (9) | 1.0 (15) | 0.2 | 6 | 0.5665 | 0.1888 |
 | qwen-testgap (local Ollama) | 15 | 0.267 (4) | 0.267 (4) | 0.267 (4) | 1.3 (20) | 0.2 | 9 | 0.0 | 0.0 |
 | ENSEMBLE | 15 | 0.8 (12) | 0.8 (12) | 0.933 (14) | 10.1 (151) | 0.079 | 63 | 0.5928 | 0.0494 |
+
+[^1]: kimi-security ran through a direct API in this batch (hence the cost); the example config routes it through Cursor.
 
 **Method.** 15 real bugs from 5 public repos (nginx-ui, 1Panel, manim, seanime,
 jcode): from each fixing commit the faulty lines are known, `git blame` gives the
@@ -192,8 +194,10 @@ our runs. MVUR drives the official `cursor-agent` CLI in print mode
 (`-p --output-format text --trust --model <id>`, prompt on STDIN), serializes
 those calls because two concurrent agents race on the CLI config file, and
 estimates token usage because the CLI does not report it — which is why the cost
-column shows 0 for these finders. You use your own Cursor account through the
-official CLI; check that your plan covers this usage. Setup:
+column shows 0 for these finders. The binary itself is resolved via
+`MVUR_CURSOR_AGENT` (a full path) or `cursor-agent` on `PATH`, falling back to
+the default Windows install location. You use your own Cursor account through
+the official CLI; check that your plan covers this usage. Setup:
 [docs/cursor-setup.md](docs/cursor-setup.md).
 
 ## 6. Limitations

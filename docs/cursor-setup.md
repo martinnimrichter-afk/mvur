@@ -10,11 +10,12 @@ covers this usage before pointing a batch of reviews at it.
 
 ## 1. Install the CLI
 
-Install `cursor-agent` from Cursor and confirm it starts. MVUR resolves the
-binary as `%LOCALAPPDATA%\cursor-agent\agent.cmd` — the Windows install
-location. On another platform, or with a custom install path, change
-`_CURSOR_AGENT_CMD` in `mvur/finders.py` to point at your binary; nothing else in
-the provider is platform-specific.
+Install `cursor-agent` from Cursor and confirm it starts. MVUR finds the CLI in
+this order: the `MVUR_CURSOR_AGENT` env var (a full path to the binary), then
+`cursor-agent` on `PATH`, then the default Windows install location
+`%LOCALAPPDATA%\cursor-agent\agent.cmd`. On another platform, or with a custom
+install path, either put `cursor-agent` on `PATH` or set `MVUR_CURSOR_AGENT`;
+nothing else in the provider is platform-specific.
 
 ## 2. Authenticate
 
@@ -108,5 +109,6 @@ still produce a review.
 
 If a Cursor finder fails on every run, check in this order: the model id is still
 offered by your plan, `CURSOR_API_KEY` is set in the environment MVUR runs in,
-the CLI starts interactively at all, and the binary path in `_CURSOR_AGENT_CMD`
-matches your install.
+the CLI starts interactively at all, and the resolved binary (`MVUR_CURSOR_AGENT`,
+else `cursor-agent` on `PATH`, else the default Windows location) matches your
+install.

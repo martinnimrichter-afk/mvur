@@ -207,3 +207,17 @@ def test_cursor_cli_calls_are_serialized(monkeypatch):
     with ThreadPoolExecutor(max_workers=2) as ex:
         list(ex.map(lambda _: finders._call_cursor_cli(_cursor_cfg(), "S", "U"), range(4)))
     assert concurrent["max"] == 1  # never 2 agent processes at once
+
+
+def test_cursor_agent_cmd_prefers_env_override(monkeypatch):
+    monkeypatch.setenv("MVUR_CURSOR_AGENT", "/opt/cursor/agent")
+    assert finders._cursor_agent_cmd() == "/opt/cursor/agent"
+
+
+def test_cursor_agent_cmd_falls_back_to_path_then_windows_default(monkeypatch):
+    monkeypatch.delenv("MVUR_CURSOR_AGENT", raising=False)
+    monkeypatch.setattr(finders.shutil, "which", lambda name: "/usr/local/bin/cursor-agent" if name == "cursor-agent" else None)
+    assert finders._cursor_agent_cmd() == "/usr/local/bin/cursor-agent"
+    monkeypatch.setattr(finders.shutil, "which", lambda name: None)
+    monkeypatch.setenv("LOCALAPPDATA", "X:\\Local")
+    assert finders._cursor_agent_cmd().endswith("agent.cmd")

@@ -2,7 +2,7 @@
   "_readme": "Copy to repos.json. Key = name you pass to `python -m mvur <name>`. verify_mode: 'static' (judge reads code only) or 'exec' (judge may run ONLY allow_commands, in a throwaway worktree).",
   "repos": {
     "my-project": {
-      "path": "/home/me/src/my-project",
+      "path": "/home/user/src/my-project",
       "verify_mode": "static",
       "allow_commands": [],
       "verify_env": {}

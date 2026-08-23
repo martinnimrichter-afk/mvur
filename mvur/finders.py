@@ -100,7 +100,13 @@ def _cursor_agent_cmd() -> str:
     found = shutil.which("cursor-agent")
     if found:
         return found
-    return str(Path(os.environ.get("LOCALAPPDATA", "")) / "cursor-agent" / "agent.cmd")
+    local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
+    if not local_app_data:
+        # No Windows install location to guess (POSIX): return the bare binary
+        # name, so a failure names `cursor-agent` instead of a bogus path
+        # rooted at the filesystem root.
+        return "cursor-agent"
+    return str(Path(local_app_data) / "cursor-agent" / "agent.cmd")
 
 
 def _call_cursor_cli(finder_cfg: FinderCfg, system: str, user: str) -> tuple[str, int, int]:

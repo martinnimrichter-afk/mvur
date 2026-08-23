@@ -11,15 +11,18 @@ CLI + a local Ollama model), `verify_mode: static`:
 
 ```
 git -C nginx-ui checkout b6cbc34e
-python -m mvur nginx-ui-demo --range b6cbc34e~1..b6cbc34e --out examples/nginx-ui-b6cbc34/run
+python -m mvur nginx-ui-demo --range b6cbc34e~1..b6cbc34e --out examples/nginx-ui-b6cbc34
 ```
 
 then the judge phase in Claude Code (`/mvur nginx-ui-demo`, following `skill/mvur/SKILL.md`).
 
-- `review.md` — the judge's report (2 confirmed, 1 needs verification, 7 disproved/discarded, with the
-  citations for every verdict)
+- `review.md` — the judge's report (4 confirmed verdicts across 2 root causes, 1 needs verification,
+  7 disproved/discarded, with the citations for every verdict)
 - `findings.jsonl` — the 12 raw finder outputs, untouched
 - `run_meta.json` — per-finder tokens, cost, parse errors
+
+`context.md` and the `raw-<finder>.txt` files a real run also writes were removed from the
+shipped example — they are bulky and add nothing once the findings are in.
 
 Finder run: 208 s, $0.0008 of metered API plus Cursor subscription usage. The confirmed finding
 matches the upstream fix; two finders (gemini, gpt) found it independently, and the judge confirmed

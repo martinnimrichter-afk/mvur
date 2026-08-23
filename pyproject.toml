@@ -1,8 +1,20 @@
 [project]
 name = "mvur"
 version = "0.1.0"
+description = "Multi-Vendor Ultra Review: several model families find, Claude judges. Evidence-gated code review for local git repos."
+readme = "README.md"
+license = {text = "MIT"}
+authors = [{name = "Martin Nimrichter"}]
 requires-python = ">=3.12"
-dependencies = ["openai"]
+dependencies = ["openai>=1.0"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Topic :: Software Development :: Quality Assurance",
+]
+
+[project.urls]
+Homepage = "https://github.com/martinnimrichter-afk/mvur"
 
 [build-system]
 requires = ["setuptools>=68"]

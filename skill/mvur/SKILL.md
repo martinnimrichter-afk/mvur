@@ -29,10 +29,11 @@ python -m mvur <repo> [--range base..head] [--dirty] [--advance-tag] [--judge-js
 
 **Exit codes:**
 - **0 = OK.** In the summary the runner prints the path to the output directory
-  (`out/<ts>-<repo>/`) holding three files: `findings.jsonl` (the findings),
+  (`out/<ts>-<repo>/`) holding `findings.jsonl` (the findings),
   `context.md` (diff + context, **large — load it only for verification, never
   all at once**), `run_meta.json` (per-finder statistics, cost, time, skipped
-  files).
+  files), and one `raw-<finder>.txt` per finder (the raw model response —
+  read it only when a finder reports a parse error).
 - **3 = config/git/guard error,** with a readable message on STDOUT. Typical
   cases and how to react:
   - **the `mvur/last` tag is missing** → this is the first review of that repo.

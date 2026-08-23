@@ -8,7 +8,7 @@ def _write_cfg(tmp_path, monkeypatch):
     (tmp_path / "config" / "models.json").write_text(json.dumps({
         "cost_ceiling_usd": 2.0,
         "finders": [{
-            "name": "deepseek-correctness", "provider": "deepseek",
+            "name": "deepseek-correctness", "provider": "openai-compatible",
             "base_url": "https://api.deepseek.com", "api_key_env": "DEEPSEEK_API_KEY",
             "key_file": str(tmp_path / "ds.key"), "model": "deepseek-v4-pro",
             "dimension": "correctness", "max_output_tokens": 4000,
@@ -76,3 +76,43 @@ def test_api_key_literal_for_local_noauth_endpoint(tmp_path, monkeypatch):
     cfg = load_config(tmp_path)
     q = [f for f in cfg.finders if f.name == "qwen-testgap"][0]
     assert q.api_key == "ollama" and q.price_in_per_m == 0
+
+
+def test_missing_keys_reported_for_every_finder_at_once(tmp_path, monkeypatch):
+    """One RuntimeError listing every finder whose key is missing — not a
+    fix-one-rerun-repeat loop. Key values still never appear."""
+    _write_cfg(tmp_path, monkeypatch)
+    p = tmp_path / "config" / "models.json"
+    m = json.loads(p.read_text(encoding="utf-8"))
+    second = dict(m["finders"][0])
+    second["name"] = "gpt-contracts"
+    second["api_key_env"] = "GPT_API_KEY"
+    second["key_file"] = str(tmp_path / "gpt.key")
+    second["dimension"] = "contracts"
+    m["finders"].append(second)
+    p.write_text(json.dumps(m), encoding="utf-8")
+    monkeypatch.delenv("GPT_API_KEY", raising=False)
+    with pytest.raises(RuntimeError) as e:
+        load_config(tmp_path)
+    msg = str(e.value)
+    assert "deepseek-correctness" in msg and "gpt-contracts" in msg
+    assert "sk-" not in msg
+
+
+def test_unknown_dimension_rejected_at_load_time(tmp_path, monkeypatch):
+    """A typo'd dimension must fail on config load, not deep inside the finder
+    fan-out after the API keys were already resolved."""
+    _write_cfg(tmp_path, monkeypatch)
+    prompts = tmp_path / "prompts"
+    prompts.mkdir()
+    (prompts / "correctness.md").write_text("ROLE", encoding="utf-8")
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-env-123")
+    assert load_config(tmp_path).finders[0].dimension == "correctness"
+
+    p = tmp_path / "config" / "models.json"
+    m = json.loads(p.read_text(encoding="utf-8"))
+    m["finders"][0]["dimension"] = "corectness"
+    p.write_text(json.dumps(m), encoding="utf-8")
+    with pytest.raises(RuntimeError) as e:
+        load_config(tmp_path)
+    assert "deepseek-correctness" in str(e.value) and "corectness" in str(e.value)

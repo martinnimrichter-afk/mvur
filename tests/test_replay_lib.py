@@ -147,3 +147,20 @@ def test_shotgun_hits_the_line_but_not_top5():
     # when the hit is strong, it makes it into the top5
     s2 = rl.score_case("c2", spam + [_f("ds", "pkg/core.py", 8, severity="high", confidence=0.95)], T, ["ds"])
     assert s2.per_finder["ds"]["hit_top"]
+
+
+def test_norm_path_keeps_leading_dot_directory():
+    """lstrip('./') would eat the dot of `.github/` too — only a literal './' prefix goes."""
+    assert rl.norm_path(".github/x") == ".github/x"
+    assert rl.norm_path("./pkg/core.py") == "pkg/core.py"
+
+
+def test_blocker_outranks_critical():
+    """`blocker` is the top severity in the schema — it must rank above `critical`."""
+    blocker = _f("ds", "pkg/core.py", 8, severity="blocker", confidence=0.5)
+    critical = _f("ds", "pkg/core.py", 900, severity="critical", confidence=0.9)
+    assert rl._strength(blocker) > rl._strength(critical)
+    # the blocker hit must survive the top-5 cut against five criticals
+    spam = [_f("ds", "pkg/core.py", 900 + i, severity="critical", confidence=0.9) for i in range(5)]
+    s = rl.score_case("c1", spam + [blocker], T, ["ds"])
+    assert s.per_finder["ds"]["hit_top"]

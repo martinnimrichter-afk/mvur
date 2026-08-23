@@ -9,14 +9,15 @@ find the lines removed on the pre-fix side, `git blame` the fix's parent -> the 
 that introduced the faulty lines. A case = the diff `intro~1..intro` + target
 (file + line numbers in the intro commit).
 
-Usage (MVUR venv):
-  .venv\\Scripts\\python eval\\replay_select.py --urls repos.txt --limit-repos 15 --per-repo 3
+Usage:
+  python eval/replay_select.py --urls repos.txt --limit-repos 15 --per-repo 3
 Output: eval/cases.jsonl (append, deduped by fix_sha).
 """
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -95,7 +96,7 @@ def build_case(repo: Path, url: str, lang: str, fix_sha: str, subject: str) -> d
     if intro == fix_sha or not git(repo, "rev-parse", "--verify", "-q", f"{intro}^", check=False).strip():
         return None                                   # root commit has no diff
     shortstat = git(repo, "diff", "--shortstat", f"{intro}~1..{intro}")
-    changed = sum(int(n) for n in __import__("re").findall(r"(\d+) (?:insertion|deletion)", shortstat))
+    changed = sum(int(n) for n in re.findall(r"(\d+) (?:insertion|deletion)", shortstat))
     if changed == 0 or changed > MAX_INTRO_LINES:
         return None
     targets: dict[str, set[int]] = {}

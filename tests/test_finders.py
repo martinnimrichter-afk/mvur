@@ -221,3 +221,13 @@ def test_cursor_agent_cmd_falls_back_to_path_then_windows_default(monkeypatch):
     monkeypatch.setattr(finders.shutil, "which", lambda name: None)
     monkeypatch.setenv("LOCALAPPDATA", "X:\\Local")
     assert finders._cursor_agent_cmd().endswith("agent.cmd")
+
+
+def test_cursor_agent_cmd_without_localappdata_returns_bare_binary(monkeypatch):
+    """No override, not on PATH, no LOCALAPPDATA (POSIX): fall back to the bare
+    binary name so the resulting error names `cursor-agent` instead of a bogus
+    path rooted at the filesystem root."""
+    monkeypatch.delenv("MVUR_CURSOR_AGENT", raising=False)
+    monkeypatch.setattr(finders.shutil, "which", lambda name: None)
+    monkeypatch.setenv("LOCALAPPDATA", "")
+    assert finders._cursor_agent_cmd() == "cursor-agent"

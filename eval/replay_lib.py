@@ -39,7 +39,7 @@ LINE_TOLERANCE = 5
 
 
 def norm_path(p: str) -> str:
-    return p.replace("\\", "/").lstrip("./").strip()
+    return p.replace("\\", "/").removeprefix("./").strip()
 
 
 def is_test_path(p: str) -> bool:
@@ -211,7 +211,7 @@ def classify_finding(finding: dict, targets: list[Target], tol: int = LINE_TOLER
 
 MIN_CONFIDENCE = 0.3
 TOP_K = 5
-_SEVERITY_RANK = {"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
+_SEVERITY_RANK = {"blocker": 5, "critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
 
 
 def _strength(f: dict) -> tuple[int, float]:

@@ -71,7 +71,7 @@ def _validate_finding(data: dict, finder_name: str, ordinal: int) -> Finding:
         raise ValueError(f"unknown severity: {severity!r}")
 
     status = data["status"]
-    if status not in ("probable", "needs_verification", "confirmed"):
+    if status not in (*STATUSES, "confirmed"):
         raise ValueError(f"unknown status: {status!r}")
     if status == "confirmed":
         # Finders may not self-confirm findings; that's the judge's call.

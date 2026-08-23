@@ -5,8 +5,8 @@ bug). The runner runs with --base-dir eval/ (its own config/models.json with a
 $1/run cap, its own repos.json with clones, its own eval_log). The production
 MVUR config is untouched.
 
-  .venv\\Scripts\\python eval\\replay_run.py --budget 30 [--limit 10] [--only id]
-  .venv\\Scripts\\python eval\\replay_run.py --report-only
+  python eval/replay_run.py --budget 30 [--limit 10] [--only id]
+  python eval/replay_run.py --report-only | --rescore
 
 Results: eval/results.jsonl (1 line/case, idempotent — done cases are skipped),
 eval/out/<case_id>/ (findings, context, run_meta), eval/REPORT.md.
@@ -24,7 +24,7 @@ import replay_lib as rl  # noqa: E402
 
 EVAL_DIR = Path(__file__).resolve().parent
 MVUR_DIR = EVAL_DIR.parent
-PY = MVUR_DIR / ".venv" / "Scripts" / "python.exe"
+PY = sys.executable
 CASES = EVAL_DIR / "cases.jsonl"
 RESULTS = EVAL_DIR / "results.jsonl"
 REPOS_JSON = EVAL_DIR / "config" / "repos.json"
@@ -53,7 +53,7 @@ def register_repo(case: dict) -> None:
 def run_case(case: dict) -> tuple[int, Path]:
     out_dir = EVAL_DIR / "out" / case["id"].replace("@", "_")
     register_repo(case)
-    cmd = [str(PY), "-m", "mvur", case["id"], "--range", f"{case['intro_sha']}~1..{case['intro_sha']}",
+    cmd = [PY, "-m", "mvur", case["id"], "--range", f"{case['intro_sha']}~1..{case['intro_sha']}",
            "--base-dir", str(EVAL_DIR), "--out", str(out_dir)]
     r = subprocess.run(cmd, cwd=MVUR_DIR, capture_output=True, text=True, encoding="utf-8",
                        errors="replace", timeout=1800)
@@ -147,7 +147,7 @@ def main() -> int:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
         if score:
             hits = [n for n, v in score.per_finder.items() if v["hit_line"]]
-            print(f"  ${cost:.3f}  hit={'✅ ' + ','.join(hits) if hits else ('📄 file' if score.hit_any_file else '—')}"
+            print(f"  ${cost:.3f}  hit={'HIT ' + ','.join(hits) if hits else ('file' if score.hit_any_file else 'miss')}"
                   f"  findings={sum(v['findings'] for v in score.per_finder.values())}")
     print(f"\nrun: {ran} cases, ${spent:.2f}")
     write_report()

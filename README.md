@@ -115,6 +115,10 @@ cp config/models.example.json config/models.json
 cp config/repos.example.json  config/repos.json
 ```
 
+`prompts/` and `config/` live **beside** the `mvur` package, not inside it, so the
+editable install above (or simply running `python -m mvur` from the repo root) is
+required — a copied-out `mvur/` directory alone will not find its prompts.
+
 Edit `config/repos.json` so the key is the name you will type and `path` points
 at your checkout. Edit `config/models.json` to keep only the finders you have
 access to (`"enabled": false` switches one off). Then export the keys the enabled
@@ -176,6 +180,8 @@ Register it in `.claude/settings.json`:
 {"hooks": {"PreToolUse": [{"matcher": "Bash",
   "hooks": [{"type": "command", "command": "python /path/to/mvur/hooks/mvur_merge_reminder.py"}]}]}}
 ```
+
+Use `python3` instead of `python` on POSIX systems where `python` is not on `PATH`.
 
 The hook looks for `config/repos.json` under `MVUR_HOME`, which defaults to the
 parent of the `hooks/` directory the script sits in — the MVUR checkout, if you

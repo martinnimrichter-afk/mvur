@@ -19,7 +19,7 @@ level. Two finders (gemini, gpt) independently caught the real regression: `Unkn
 zero-based slice indexes, so every `>= nginx.Warn` / `> nginx.Warn` check in the API layer stops
 firing. The judge confirmed it from the call sites and the upstream fix confirms it too. One
 pre-existing bug outside the diff (`exec.Command("/bin/sh -c", cmd)`) was also found and is
-real, and one plausible race in the new `Restart()` stays open. Five findings were disproved
+real, and one plausible race in the new `Restart()` stays open. Four findings were disproved
 with citations; three were discarded at the evidence gate. 12 findings in, 4 confirmed
 (one root cause reported by three finders in three findings, plus one pre-existing bug), 1 needs
 verification, 7 disproved/discarded.

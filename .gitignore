@@ -8,7 +8,11 @@ eval/out/
 eval/eval_log.jsonl
 eval/results.jsonl
 eval/cases.jsonl
+eval/*.jsonl
 eval/config/repos.json
+eval/config/models.json
+eval/REPORT*.md
+eval/*.log
 config/models.json
 config/repos.json
 eval_log.jsonl

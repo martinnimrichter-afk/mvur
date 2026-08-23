@@ -1,0 +1,61 @@
+{
+  "repo": "nginx-ui-demo",
+  "range": "b6cbc34e~1..b6cbc34e",
+  "finders": {
+    "deepseek-correctness": {
+      "findings_count": 4,
+      "errors": [],
+      "failed": false,
+      "tokens_in": 3521,
+      "tokens_out": 999,
+      "cost_usd": 0.0007726600000000001
+    },
+    "ollama-testgap": {
+      "findings_count": 5,
+      "errors": [
+        "line 2: Expecting value: line 1 column 1 (char 0)",
+        "line 4: Expecting value: line 1 column 1 (char 0)",
+        "line 6: Expecting value: line 1 column 1 (char 0)",
+        "line 8: Expecting value: line 1 column 1 (char 0)",
+        "line 10: Expecting value: line 1 column 1 (char 0)",
+        "line 12: Expecting value: line 1 column 1 (char 0)",
+        "line 14: Expecting value: line 1 column 1 (char 0)",
+        "line 16: Expecting value: line 1 column 1 (char 0)"
+      ],
+      "failed": false,
+      "tokens_in": 7223,
+      "tokens_out": 2780,
+      "cost_usd": 0.0
+    },
+    "gemini-correctness-cursor": {
+      "findings_count": 2,
+      "errors": [],
+      "failed": false,
+      "tokens_in": 3038,
+      "tokens_out": 416,
+      "cost_usd": 0.0
+    },
+    "gpt-contracts-cursor": {
+      "findings_count": 1,
+      "errors": [],
+      "failed": false,
+      "tokens_in": 3070,
+      "tokens_out": 290,
+      "cost_usd": 0.0
+    },
+    "kimi-security-cursor": {
+      "findings_count": 0,
+      "errors": [
+        "line 1: Expecting value: line 1 column 1 (char 0)",
+        "line 3: Expecting value: line 1 column 1 (char 0)"
+      ],
+      "failed": false,
+      "tokens_in": 6362,
+      "tokens_out": 335,
+      "cost_usd": 0.0
+    }
+  },
+  "total_cost_usd": 0.0007726600000000001,
+  "duration_s": 208.39100000000326,
+  "skipped_files": []
+}

@@ -1,0 +1,112 @@
+# Cursor as a finder source
+
+The `cursor-cli` provider runs the official `cursor-agent` CLI in print mode
+instead of calling a chat-completions API — Cursor exposes no such endpoint, only
+the CLI. One subscription then covers several model families at once, which is
+why this is the recommended "best-of" source for MVUR.
+
+You use your own Cursor account through the official CLI. Check that your plan
+covers this usage before pointing a batch of reviews at it.
+
+## 1. Install the CLI
+
+Install `cursor-agent` from Cursor and confirm it starts. MVUR resolves the
+binary as `%LOCALAPPDATA%\cursor-agent\agent.cmd` — the Windows install
+location. On another platform, or with a custom install path, change
+`_CURSOR_AGENT_CMD` in `mvur/finders.py` to point at your binary; nothing else in
+the provider is platform-specific.
+
+## 2. Authenticate
+
+Log in once with the CLI's own login command, and — separately — make
+`CURSOR_API_KEY` available to MVUR:
+
+```bash
+export CURSOR_API_KEY=...
+```
+
+MVUR resolves that variable through the finder's `api_key_env` at config load
+time and passes it into the `cursor-agent` subprocess environment. A CLI login on
+its own is **not** enough: if `CURSOR_API_KEY` is unset (and no `key_file` is
+configured), loading `config/models.json` fails before any review starts.
+
+## 3. Pick model ids
+
+The CLI's model list command shows the ids your plan can use. Whatever it prints
+goes verbatim into the `model` field of a finder entry:
+
+```json
+{
+  "name": "gemini-correctness-cursor",
+  "provider": "cursor-cli",
+  "base_url": "",
+  "api_key_env": "CURSOR_API_KEY",
+  "model": "gemini-3.1-pro",
+  "dimension": "correctness",
+  "max_output_tokens": 8000,
+  "price_in_per_m": 0,
+  "price_out_per_m": 0,
+  "enabled": true
+}
+```
+
+`base_url` is unused for this provider. Keep the prices at 0: the CLI reports no
+token usage, so MVUR estimates it (characters / 4) and the estimate exists only
+to fill in `run_meta.json`. The resulting cost of `$0.00` means "covered by the
+subscription", not "free" — and it also means the `cost_ceiling_usd` gate cannot
+protect you here. Your Cursor plan is the only limit that applies.
+
+## 4. Dimension to model mapping
+
+Batch 4 of the bug-replay eval used this split, one model family per dimension:
+
+| dimension | model | source |
+|---|---|---|
+| `correctness` | `deepseek-v4-flash` | direct API |
+| `correctness` | `gemini-3.1-pro` | Cursor |
+| `contracts` | `gpt-5.6-sol-medium` | Cursor |
+| `security` | `kimi-k3-high` | Cursor in the shipped example config |
+| `testgap` | a local 35B qwen | local Ollama |
+
+Two finders on `correctness` is intentional: it is the dimension that produced
+the most real hits, and the two models disagree often enough to be worth paying
+for. See the results table in the [README](../README.md) for what each of them
+actually caught.
+
+## 5. How the calls are made
+
+Each finder call runs:
+
+```
+cursor-agent -p --output-format text --trust --model <id>
+```
+
+with the assembled prompt on **STDIN** — not as an argument, because a diff
+bundle blows past the Windows command-line length limit. `--trust` is required
+for headless use; without it a workspace-trust prompt blocks the run forever. The
+process runs with a fresh, empty temporary directory as its working directory, so
+`--trust` applies to nothing: the agent sees only the prompt, never a repo on
+disk.
+
+Per-call timeout is 600 s.
+
+## 6. Serialization and retries
+
+**Calls are serialized.** Two `cursor-agent` processes race on writing the CLI's
+own config file and one of them dies with a rename error, so all `cursor-cli`
+finders share a lock and run one after another. Non-Cursor finders still run in
+parallel alongside them. Practical consequence: three Cursor finders make a run
+roughly three times as long as one, and that is the dominant term in wall-clock
+time for a typical bundle.
+
+**Empty output is retried.** The CLI sometimes exits 0 with nothing on stdout.
+MVUR treats that as a retryable error rather than "no findings" — a silent zero
+would look exactly like a clean review — and retries the call once after a
+backoff. A non-zero exit code is reported with the first 300 characters of
+stderr and marks that finder `failed` in `run_meta.json`; the remaining finders
+still produce a review.
+
+If a Cursor finder fails on every run, check in this order: the model id is still
+offered by your plan, `CURSOR_API_KEY` is set in the environment MVUR runs in,
+the CLI starts interactively at all, and the binary path in `_CURSOR_AGENT_CMD`
+matches your install.

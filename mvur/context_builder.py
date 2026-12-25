@@ -39,7 +39,15 @@ _SECRET_CONTENT_RE = re.compile(
     r"ghp_[A-Za-z0-9]{20,}|"
     r"xox[baprs]-[A-Za-z0-9-]{10,}|"
     r"AIza[A-Za-z0-9_-]{30,}|"
-    r"-----BEGIN [A-Z ]*PRIVATE KEY-----)",
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----|"
+    # a password as a string literal (password = "..."), not access to one
+    # (password = vault["x"]) - the security finder has to see the latter
+    r"(?:password|passwd|pwd)[\"']?\s*[:=]\s*[bfru]{0,2}(?:\"[^\"\n]{6,}\"|'[^'\n]{6,}')|"
+    # an .env style line: DB_PASSWORD=value (upper case only, a keyword argument is code)
+    r"(?-i:\b[A-Z0-9_]*(?:PASSWORD|PASSWD|PWD)=[^\s\"'$(){}\[\]]{6,})|"
+    # "account@domain / password" in a comment or a docstring
+    # (a space by the slash and a TLD, otherwise it is a URL: react@18.2.0/umd, git@host.com/org)
+    r"(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?:\s+/\s*|/\s+)[^\s)\]]{6,})",
     re.IGNORECASE
 )
 _REDACTED = "[REDACTED-SECRET]"
@@ -56,6 +64,7 @@ class ContextBundle:
     callers: dict[str, list[str]]
     tests: dict[str, str]
     project_rules: str | None
+    security_model: str | None
     skipped: list[str]
 
 
@@ -199,11 +208,13 @@ def _redact_diff_secret_paths(diff: str) -> tuple[str, list[str]]:
     return "".join(kept), skipped
 
 
-def _read_project_rules(src_root: Path) -> str | None:
-    path = src_root / "CLAUDE.md"
-    if not path.is_file():
-        return None
-    return _redact_secrets(_read_text(path))
+def _read_repo_doc(src_root: Path, *names: str) -> str | None:
+    """The first existing document of `names` (relative to the repo root), redacted."""
+    for name in names:
+        path = src_root / name
+        if path.is_file():
+            return _redact_secrets(_read_text(path))
+    return None
 
 
 def build_context(src_root: Path, diff: str, changed: list[str]) -> ContextBundle:
@@ -220,7 +231,8 @@ def build_context(src_root: Path, diff: str, changed: list[str]) -> ContextBundl
         symbols=symbols,
         callers=_find_callers(src_root, symbols, changed),
         tests=_find_tests(src_root, changed),
-        project_rules=_read_project_rules(src_root),
+        project_rules=_read_repo_doc(src_root, "CLAUDE.md"),
+        security_model=_read_repo_doc(src_root, "SECURITY.md", "docs/SECURITY.md"),
         skipped=skipped,
     )
 
@@ -260,6 +272,10 @@ def render_context(bundle: ContextBundle) -> str:
     if bundle.project_rules is not None:
         parts.append("## PROJECT RULES")
         parts.append(bundle.project_rules)
+
+    if bundle.security_model is not None:
+        parts.append("## SECURITY MODEL")
+        parts.append(bundle.security_model)
 
     return "\n\n".join(parts)
 

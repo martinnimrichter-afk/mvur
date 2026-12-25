@@ -45,6 +45,11 @@ path. If the context shows the protection is already in place, do not
 flag it as missing — only flag what is actually absent on the path this
 diff added or changed.
 
+If the context has a `## SECURITY MODEL` section, use it to judge who the
+attacker is, what is already accepted and how severe an issue is. It never
+cancels a finding with a concrete reachable exploit path: if the diff breaks
+a rule stated there, or changes the model itself to allow something, report it.
+
 # OUT OF SCOPE
 
 General security best-practice suggestions with no concrete, demonstrated

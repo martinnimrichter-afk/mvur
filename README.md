@@ -47,7 +47,7 @@ git range (mvur/last..HEAD | base..head | --dirty)
         |
         v
 context bundle = diff + changed files + callers of changed symbols
-                 + related tests + CLAUDE.md, secrets redacted
+                 + related tests + CLAUDE.md + SECURITY.md, secrets redacted
         |
         v
 N finders in parallel (one prompt dimension each: correctness, security,
@@ -98,9 +98,32 @@ lineup, so treat the ordering as indicative, not as a benchmark. Finder
 precision is low **by design** — the prompts ask for anything with a cited
 execution path, and the judge phase is what makes the pile usable. Models used:
 `deepseek-v4-flash`, `gemini-3.1-pro`, `gpt-5.6-sol-medium`, `kimi-k3-high` and
-a local 35B qwen. A cost of `0.0` in the table means the run was covered by a
+a local 35B qwen. The example config has moved on to newer models since; see the
+December batch below. A cost of `0.0` in the table means the run was covered by a
 Cursor subscription or ran locally, not that the model is free. The harness that
 produced this table is in [eval/](eval/).
+
+### December 2026: Ollama Cloud models
+
+Batch 6, the same 15 cases, seven models served by Ollama Cloud. Every model ran
+the `correctness` prompt with `reasoning_effort: none`:
+
+| model | recall@top5 | recall (line) | recall (file) | findings/case | precision | off-target |
+|---|---|---|---|---|---|---|
+| minimax-m3 | 0.733 (11) | 0.733 (11) | 1.0 (15) | 5.4 (81) | 0.136 | 27 |
+| kimi-k3.1-pro | 0.667 (10) | 0.667 (10) | 0.933 (14) | 2.3 (34) | 0.294 | 9 |
+| mimo-v2.6-pro | 0.6 (9) | 0.6 (9) | 0.733 (11) | 1.9 (29) | 0.31 | 7 |
+| deepseek-v4-pro | 0.467 (7) | 0.533 (8) | 0.867 (13) | 3.1 (46) | 0.174 | 15 |
+| glm-5.4 | 0.467 (7) | 0.467 (7) | 0.6 (9) | 1.7 (26) | 0.269 | 13 |
+| nemotron-3-ultra | 0.4 (6) | 0.467 (7) | 0.733 (11) | 2.1 (32) | 0.219 | 8 |
+| mistral-large-4 | 0.4 (6) | 0.4 (6) | 0.6 (9) | 1.4 (21) | 0.286 | 8 |
+| ENSEMBLE | 1.0 (15) | 1.0 (15) | 1.0 (15) | 17.9 (269) | 0.056 | 87 |
+
+Together they hit all 15 bugs, at the price of 269 findings to judge. The example
+config therefore takes only MiMo (highest precision) and Kimi (highest recall
+among the precise ones). Kimi runs the `security` prompt there, a dimension this
+batch did not measure. The caveats above apply here too, and the bugs come from
+public repos, so a newer model may have seen the fixes in training.
 
 ## 4. Quick start
 
@@ -126,6 +149,7 @@ finders name in `api_key_env`, for example:
 
 ```bash
 export DEEPSEEK_API_KEY=...
+export OLLAMA_API_KEY=...      # Ollama Cloud
 export CURSOR_API_KEY=...
 ```
 
@@ -137,13 +161,16 @@ python -m mvur my-project
 ```
 
 ```
-python -m mvur <repo-name> [--range base..head] [--dirty] [--out DIR]
+python -m mvur <repo-name> [--range base..head] [--dirty] [--security] [--out DIR]
                            [--advance-tag --judge-json FILE] [--base-dir DIR]
 ```
 
 - No range flag means `mvur/last..HEAD`. `--range base..head` reviews that
   range; `--dirty` reviews the uncommitted working tree against HEAD (untracked
   files are inlined too, with a warning).
+- `--security` also runs the finders marked `"opt_in": true`. Use it when the diff
+  touches login, sessions, permissions, secrets, cryptography, anything reachable
+  from outside, or user input that reaches SQL, a shell or a template.
 - Exit codes: **0** success (per-finder failures degrade gracefully and are
   reported in `run_meta.json`), **3** config/git/guard error with a readable
   message, **4** the pre-flight cost estimate exceeded `cost_ceiling_usd`.
@@ -197,14 +224,29 @@ resolved in this order: `api_key_literal` (which exists only for local endpoints
 that need no auth at all), then the environment variable named by
 `api_key_env`, then an optional `key_file`.
 
-**`openai-compatible`** — any chat-completions endpoint: OpenAI, DeepSeek,
-Gemini's OpenAI-compatible API, OpenRouter, a local Ollama. Provider quirks go
+**`openai-compatible`** — any chat-completions endpoint: Ollama Cloud, OpenAI,
+DeepSeek, Gemini's OpenAI-compatible API, OpenRouter, a local Ollama. Provider quirks go
 into `extra_body` verbatim (the shipped DeepSeek entry disables thinking, which
 otherwise eats `max_tokens` and returns empty content).
 
-**`cursor-cli` — the recommended "best-of" source.** One subscription gives the
-widest model choice we found at that price, and it was the most stable part of
-our runs. MVUR drives the official `cursor-agent` CLI in print mode
+*Ollama Cloud* (`https://ollama.com/v1`, one key for models from many vendors) is
+the simplest way to a multi-vendor line-up without Cursor. `GET /v1/models` lists
+the IDs. Keep `"extra_body": {"reasoning_effort": "none"}`: with thinking on, our
+runs came back empty. The price is 0 in the example because usage is drawn from
+your plan; the cost ceiling cannot guard it.
+
+*Local Ollama:* set `context_tokens` to the `num_ctx` the model really runs with.
+Ollama truncates a longer prompt silently, and the result looks like a clean
+review. With `context_tokens` set, a prompt that does not fit is **skipped** (shown
+as `SKIPPED`, field `skipped` in `run_meta.json`) and a prompt the model cut to
+less than about half is reported as a failure (a rough check from the token count). `timeout_s` raises the per-call timeout for slow models.
+
+**`anthropic`** — Claude through the official SDK (`pip install -e .[anthropic]`).
+The example `fable-security` finder is `opt_in`: in our use it was by far the most
+expensive one, so it runs only with `--security`. `effort` sets the depth.
+
+**`cursor-cli`** — one subscription, several model families. Check which models
+your plan really includes, it changes. MVUR drives the official `cursor-agent` CLI in print mode
 (`-p --output-format text --trust --model <id>`, prompt on STDIN), serializes
 those calls because two concurrent agents race on the CLI config file, and
 estimates token usage because the CLI does not report it — which is why the cost
@@ -231,7 +273,8 @@ the official CLI; check that your plan covers this usage. Setup:
 - **Local git ranges only.** No PR, forge or CI integration — MVUR reviews a
   range in a repo on your disk.
 - Secrets are filtered out of the bundle (`.env`, `secrets/`, `*.pem`, `*.key`
-  paths are dropped, key-shaped strings are redacted), but the diff still leaves
+  paths are dropped; key-shaped strings, password literals and "account / password"
+  pairs are redacted). It is pattern matching, not a guarantee, and the diff still leaves
   your machine for every non-local finder. Do not point it at code you may not
   send to a third party.
 

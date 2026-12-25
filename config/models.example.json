@@ -1,61 +1,86 @@
 {
   "cost_ceiling_usd": 2.0,
-  "_readme": "Copy to models.json. Keys come from env vars only (api_key_env). provider = 'openai-compatible' (any chat-completions endpoint: OpenAI, DeepSeek, Gemini OpenAI-compat, OpenRouter, Ollama) or 'cursor-cli' (cursor-agent CLI print mode, your own Cursor subscription). dimension = which prompt in prompts/ the finder runs (correctness | security | contracts | testgap).",
+  "_readme": "Copy to models.json, keep the finders you have access to and set \"enabled\": false on the rest. Keys come from env vars (api_key_env). provider = 'openai-compatible' (any chat-completions endpoint: Ollama Cloud, DeepSeek, OpenAI, Gemini, OpenRouter, a local Ollama), 'cursor-cli' (cursor-agent CLI print mode, your own Cursor subscription) or 'anthropic' (official SDK, pip install -e .[anthropic]). dimension = which prompt in prompts/ the finder runs (correctness | security | contracts | testgap). opt_in = runs only with --security.",
   "finders": [
     {
       "name": "deepseek-correctness",
       "provider": "openai-compatible",
       "base_url": "https://api.deepseek.com",
       "api_key_env": "DEEPSEEK_API_KEY",
-      "model": "deepseek-v4-flash",
+      "model": "deepseek-flash",
       "dimension": "correctness",
       "max_output_tokens": 12000,
-      "price_in_per_m": 0.14,
-      "price_out_per_m": 0.28,
+      "price_in_per_m": 0.3,
+      "price_out_per_m": 1.2,
       "enabled": true,
       "extra_body": {
         "thinking": {
           "type": "disabled"
         }
       },
-      "_note": "DeepSeek V4 has thinking ON by default; it silently eats max_tokens and returns empty content. Keep it disabled for finders."
+      "_note": "Thinking is ON by default; it silently eats max_tokens and returns empty content. Keep it disabled for finders. Prices as of December 2026."
     },
     {
-      "name": "gemini-correctness-cursor",
+      "name": "mimo-correctness-cloud",
+      "provider": "openai-compatible",
+      "base_url": "https://ollama.com/v1",
+      "api_key_env": "OLLAMA_API_KEY",
+      "model": "mimo-v2.6-pro",
+      "dimension": "correctness",
+      "max_output_tokens": 12000,
+      "price_in_per_m": 0,
+      "price_out_per_m": 0,
+      "timeout_s": 900,
+      "context_tokens": 1000000,
+      "enabled": true,
+      "extra_body": {
+        "reasoning_effort": "none"
+      },
+      "_note": "Ollama Cloud. reasoning_effort none is required: with thinking on, the reasoning used up max_tokens and the content came back empty. price 0 = drawn from your Ollama Cloud plan, not free."
+    },
+    {
+      "name": "kimi-security-cloud",
+      "provider": "openai-compatible",
+      "base_url": "https://ollama.com/v1",
+      "api_key_env": "OLLAMA_API_KEY",
+      "model": "kimi-k3.1-pro",
+      "dimension": "security",
+      "max_output_tokens": 12000,
+      "price_in_per_m": 0,
+      "price_out_per_m": 0,
+      "timeout_s": 900,
+      "context_tokens": 1000000,
+      "enabled": true,
+      "extra_body": {
+        "reasoning_effort": "none"
+      },
+      "_note": "Ollama Cloud, same settings."
+    },
+    {
+      "name": "composer-contracts-cursor",
       "provider": "cursor-cli",
       "base_url": "",
       "api_key_env": "CURSOR_API_KEY",
-      "model": "gemini-3.1-pro",
+      "model": "composer-2.5",
+      "dimension": "contracts",
+      "max_output_tokens": 8000,
+      "price_in_per_m": 0,
+      "price_out_per_m": 0,
+      "enabled": true,
+      "_note": "Cursor subscription pool via cursor-agent CLI. price 0 = covered by your plan, not free."
+    },
+    {
+      "name": "grok-correctness-cursor",
+      "provider": "cursor-cli",
+      "base_url": "",
+      "api_key_env": "CURSOR_API_KEY",
+      "model": "grok-4.7-medium",
       "dimension": "correctness",
       "max_output_tokens": 8000,
       "price_in_per_m": 0,
       "price_out_per_m": 0,
       "enabled": true,
-      "_note": "Cursor subscription pool via cursor-agent CLI. price 0 = covered by your plan, not free. Widest model choice per price we found (Aug 2026)."
-    },
-    {
-      "name": "gpt-contracts-cursor",
-      "provider": "cursor-cli",
-      "base_url": "",
-      "api_key_env": "CURSOR_API_KEY",
-      "model": "gpt-5.6-sol-medium",
-      "dimension": "contracts",
-      "max_output_tokens": 8000,
-      "price_in_per_m": 0,
-      "price_out_per_m": 0,
-      "enabled": true
-    },
-    {
-      "name": "kimi-security-cursor",
-      "provider": "cursor-cli",
-      "base_url": "",
-      "api_key_env": "CURSOR_API_KEY",
-      "model": "kimi-k3-high",
-      "dimension": "security",
-      "max_output_tokens": 8000,
-      "price_in_per_m": 0,
-      "price_out_per_m": 0,
-      "enabled": true
+      "_note": "Slow: in our runs it timed out on prompts over about 40 KB."
     },
     {
       "name": "openai-security",
@@ -75,13 +100,33 @@
       "provider": "openai-compatible",
       "base_url": "http://localhost:11434/v1",
       "api_key_literal": "ollama",
-      "model": "qwen3.5:35b",
+      "model": "qwen3.8:27b",
       "dimension": "testgap",
       "max_output_tokens": 8000,
       "price_in_per_m": 0,
       "price_out_per_m": 0,
+      "enabled": false,
+      "_note": "Local Ollama, no key. context_tokens must match the num_ctx the model really runs with: set it in a Modelfile, the OpenAI-compatible endpoint ignores options.num_ctx. A larger prompt is skipped instead of silently truncated.",
+      "timeout_s": 1200,
+      "context_tokens": 65536,
+      "extra_body": {
+        "reasoning_effort": "none"
+      }
+    },
+    {
+      "name": "fable-security",
+      "provider": "anthropic",
+      "base_url": "",
+      "api_key_env": "ANTHROPIC_API_KEY",
+      "model": "claude-fable-5-2",
+      "dimension": "security",
+      "effort": "high",
+      "max_output_tokens": 32000,
+      "price_in_per_m": 8.0,
+      "price_out_per_m": 40.0,
       "enabled": true,
-      "_note": "Local Ollama, no key. Any model with >=64k context works; smaller models produce more noise."
+      "opt_in": true,
+      "_note": "By far the most expensive finder, hence opt_in: runs only with --security. The key is not needed otherwise. Raise cost_ceiling_usd if the estimate exceeds it."
     }
   ]
 }

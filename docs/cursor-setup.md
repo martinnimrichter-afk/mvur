@@ -2,8 +2,7 @@
 
 The `cursor-cli` provider runs the official `cursor-agent` CLI in print mode
 instead of calling a chat-completions API — Cursor exposes no such endpoint, only
-the CLI. One subscription then covers several model families at once, which is
-why this is the recommended "best-of" source for MVUR.
+the CLI. One subscription then covers several model families at once.
 
 You use your own Cursor account through the official CLI. Check that your plan
 covers this usage before pointing a batch of reviews at it.
@@ -39,12 +38,12 @@ configured), loading `config/models.json` fails before any review starts.
 
 ```json
 {
-  "name": "gemini-correctness-cursor",
+  "name": "composer-contracts-cursor",
   "provider": "cursor-cli",
   "base_url": "",
   "api_key_env": "CURSOR_API_KEY",
-  "model": "gemini-3.1-pro",
-  "dimension": "correctness",
+  "model": "composer-2.5",
+  "dimension": "contracts",
   "max_output_tokens": 8000,
   "price_in_per_m": 0,
   "price_out_per_m": 0,
@@ -67,30 +66,32 @@ Batch 4 of the bug-replay eval used this split, one model family per dimension:
 | `correctness` | `deepseek-v4-flash` | direct API |
 | `correctness` | `gemini-3.1-pro` | Cursor |
 | `contracts` | `gpt-5.6-sol-medium` | Cursor |
-| `security` | `kimi-k3-high` | direct API in this batch; Cursor in the example config |
+| `security` | `kimi-k3-high` | direct API |
 | `testgap` | a local 35B qwen | local Ollama |
 
 Two finders on `correctness` is intentional: it is the dimension that produced
 the most real hits, and the two models disagree often enough to be worth paying
 for. See the results table in the [README](../README.md) for what each of them
-actually caught.
+actually caught, and for the newer models the example config uses now.
 
 ## 5. How the calls are made
 
 Each finder call runs:
 
 ```
-cursor-agent -p --output-format text --trust --model <id>
+cursor-agent -p --mode ask --output-format text --trust --model <id>
 ```
 
 with the assembled prompt on **STDIN** — not as an argument, because a diff
 bundle blows past the Windows command-line length limit. `--trust` is required
 for headless use; without it a workspace-trust prompt blocks the run forever. The
 process runs with a fresh, empty temporary directory as its working directory, so
-`--trust` applies to nothing: the agent sees only the prompt, never a repo on
-disk.
+`--trust` applies to nothing in your repo. `--mode ask` keeps the agent read-only:
+print mode otherwise has write and shell tools, and a reviewed diff is untrusted
+input. It is not a sandbox; do not review a hostile diff on a machine that holds
+secrets.
 
-Per-call timeout is 600 s.
+Per-call timeout is 900 s.
 
 ## 6. Serialization and retries
 
@@ -106,7 +107,8 @@ MVUR treats that as a retryable error rather than "no findings" — a silent zer
 would look exactly like a clean review — and retries the call once after a
 backoff. A non-zero exit code is reported with the first 300 characters of
 stderr and marks that finder `failed` in `run_meta.json`; the remaining finders
-still produce a review.
+still produce a review. The CLI also updates itself in place: a call that hits the
+launcher while it is being rewritten is recognised and retried too.
 
 If a Cursor finder fails on every run, check in this order: the model id is still
 offered by your plan, `CURSOR_API_KEY` is set in the environment MVUR runs in,

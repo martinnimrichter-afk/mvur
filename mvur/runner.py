@@ -40,14 +40,16 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
                          help="advance the mvur/last tag instead of running a review")
     parser.add_argument("--judge-json", default=None,
                          help="path to judge verdict JSON; used with --advance-tag")
+    parser.add_argument("--security", action="store_true",
+                         help="also run the finders marked opt_in (for security-relevant changes)")
     parser.add_argument("--base-dir", default=None,
                          help="package base dir holding config/ and eval_log.jsonl")
     return parser.parse_args(argv)
 
 
-def _load_config_or_none(base_dir: Path) -> config_mod.Config | None:
+def _load_config_or_none(base_dir: Path, security: bool = False) -> config_mod.Config | None:
     try:
-        return config_mod.load_config(base_dir)
+        return config_mod.load_config(base_dir, security=security)
     except Exception as exc:  # noqa: BLE001 - surfaced as a readable CLI error
         print(f"Error loading config: {exc}")
         return None
@@ -158,6 +160,7 @@ def _write_outputs(out_dir: Path, args: argparse.Namespace, spec, context_text: 
             "findings_count": len(fr.findings),
             "errors": fr.errors,
             "failed": fr.failed,
+            "skipped": fr.skipped,
             "tokens_in": fr.tokens_in,
             "tokens_out": fr.tokens_out,
             "cost_usd": fr.cost_usd,
@@ -187,6 +190,7 @@ def _append_eval_log(base_dir: Path, args: argparse.Namespace, spec, run_result)
                 "findings": len(fr.findings),
                 "errors_count": len(fr.errors),
                 "failed": fr.failed,
+                "skipped": bool(fr.skipped),
             }
             for name, fr in run_result.results.items()
         },
@@ -201,14 +205,14 @@ def _append_eval_log(base_dir: Path, args: argparse.Namespace, spec, run_result)
 def _print_summary(args: argparse.Namespace, run_result, out_dir: Path) -> None:
     print(f"mvur run for {args.repo_name!r}:")
     for name, fr in run_result.results.items():
-        status = "FAILED" if fr.failed else "ok"
+        status = "FAILED" if fr.failed else (f"SKIPPED: {fr.skipped}" if fr.skipped else "ok")
         print(f"  {name}: {len(fr.findings)} findings ({status})")
     print(f"  total cost: ${run_result.total_cost_usd:.4f}, duration: {run_result.duration_s:.1f}s")
     print(f"  output: {out_dir}")
 
 
 def _run_normal(args: argparse.Namespace, base_dir: Path) -> int:
-    cfg = _load_config_or_none(base_dir)
+    cfg = _load_config_or_none(base_dir, security=args.security)
     if cfg is None:
         return 3
     repo_cfg = _lookup_repo(cfg, args.repo_name)

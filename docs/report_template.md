@@ -52,7 +52,7 @@ _One line per finding: title — reason (with a citation of the counter-evidence
 
 ## Finder failures
 
-_Who did not answer / failed (from `run_meta.json`, fields `errors`, `failed`)._
+_Who did not answer / failed / was skipped (from `run_meta.json`, fields `errors`, `failed`, `skipped`)._
 
 - {{finder}}: {{error}}
 

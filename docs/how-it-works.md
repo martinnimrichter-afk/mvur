@@ -25,16 +25,21 @@ declare a finding true.
      excerpt each;
    - tests: `*.py` files named `test_*.py` / `*_test.py` that mention a changed
      module;
-   - the target repo's `CLAUDE.md`, if it has one, as project rules.
+   - the target repo's `CLAUDE.md`, if it has one, as project rules;
+   - its `SECURITY.md` or `docs/SECURITY.md`, if it has one, as the security model:
+     who the attacker is, what is already accepted. It never cancels a finding with
+     a concrete exploit path.
    - **Secrets filter.** Paths that look like credentials (`.env`, `secrets/`,
      `*.pem`, `*.key`) are dropped from both the file list and the diff, and are
      reported in `run_meta.json` as `skipped_files`. Whatever survives is then
      scrubbed for key-shaped strings (`sk-...`, `AKIA...`, `ghp_...`, `xox...`,
      `AIza...`, `api_key=...` / `api-key: ...` assignments, bearer tokens, PEM
-     private key headers), which are replaced with `[REDACTED-SECRET]`.
+     private key headers, `password = "..."` literals, `account@domain / password`
+     pairs), which are replaced with `[REDACTED-SECRET]`.
 4. **Estimate the cost before calling anything.** Context tokens in, each
    finder's `max_output_tokens` out, at the configured prices. Over
-   `cost_ceiling_usd` the run stops with exit 4 and no API call is made.
+   `cost_ceiling_usd` the run stops with exit 4 and no API call is made. Finders
+   marked `opt_in` count, and run, only with `--security`.
 5. **Fan out.** Every finder runs in its own thread with its dimension prompt
    plus the shared output contract. A retryable-looking failure (gateway
    timeout, rate limit, an empty `cursor-agent` response) is retried once after a
@@ -43,7 +48,11 @@ declare a finding true.
    kept as-is, with its good lines and its errors. If a model returns one
    pretty-printed JSON object or an array instead of JSONL, the parser accepts
    that as a fallback rather than losing the findings. A finder that still fails
-   is marked `failed` in `run_meta.json` and the run continues with the rest.
+   is marked `failed` in `run_meta.json` and the run continues with the rest. A
+   finder whose `context_tokens` the prompt would exceed is not called at all and is
+   marked `skipped`; one that reports far fewer prompt tokens than it was sent
+   (under one per six characters) had its prompt truncated and is marked `failed`, and
+   so is one whose answer cannot be parsed even after the retry.
 6. **Write the output** to `out/<timestamp>-<repo>/` — `findings.jsonl`,
    `context.md`, `run_meta.json`, `raw-<finder>.txt` — and append one line to
    `eval_log.jsonl`.

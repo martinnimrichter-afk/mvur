@@ -19,7 +19,9 @@ def test_example_configs_load(tmp_path, monkeypatch):
             monkeypatch.setenv(entry["api_key_env"], "dummy-key-for-tests")
     cfg = load_config(tmp_path)
     names = {f.name for f in cfg.finders}
-    assert {"deepseek-correctness", "gemini-correctness-cursor", "ollama-testgap"} <= names
+    assert {"deepseek-correctness", "mimo-correctness-cloud", "kimi-security-cloud"} <= names
+    assert "fable-security" not in names
+    assert "fable-security" in {f.name for f in load_config(tmp_path, security=True).finders}
     assert set(cfg.repos) == {"my-project"}
     assert cfg.cost_ceiling_usd == 2.0
 

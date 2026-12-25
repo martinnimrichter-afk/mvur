@@ -246,3 +246,27 @@ def test_judge_json_with_corrupted_eval_log_returns_3_and_leaves_file_untouched(
         ["git", "rev-parse", gitops.TAG], cwd=repo, check=True, capture_output=True, text=True
     ).stdout.strip()
     assert tag_sha_after == tag_sha_before
+
+
+def test_security_flag_runs_opt_in_finders_and_skips_are_recorded(base, monkeypatch, capsys):
+    p = base / "config" / "models.json"
+    raw = json.loads(p.read_text(encoding="utf-8"))
+    raw["finders"].append({**raw["finders"][0], "name": "expensive", "opt_in": True})
+    raw["finders"][0]["context_tokens"] = 200            # too small for any prompt
+    p.write_text(json.dumps(raw), encoding="utf-8")
+    monkeypatch.setattr(finders, "_call_model", lambda fc, system, user: (GOOD_JSONL, 100, 50))
+
+    def run(*flags):
+        out = base / ("out-" + "-".join(["x", *flags]))
+        assert runner.run(["demorepo", "--base-dir", str(base), "--out", str(out), *flags]) == 0
+        meta = json.loads(next(out.rglob("run_meta.json")).read_text(encoding="utf-8"))
+        return meta["finders"]
+
+    plain = run()
+    assert set(plain) == {"deepseek-correctness"}
+    assert "context 200" in plain["deepseek-correctness"]["skipped"] and not plain["deepseek-correctness"]["failed"]
+    assert "SKIPPED" in capsys.readouterr().out
+    secured = run("--security")
+    assert set(secured) == {"deepseek-correctness", "expensive"} and secured["expensive"]["skipped"] == ""
+    last = json.loads((base / "eval_log.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+    assert [last["finders"][n]["skipped"] for n in ("deepseek-correctness", "expensive")] == [True, False]

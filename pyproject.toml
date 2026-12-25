@@ -1,12 +1,13 @@
 [project]
 name = "mvur"
-version = "0.1.0"
+version = "0.2.0"
 description = "Multi-Vendor Ultra Review: several model families find, Claude judges. Evidence-gated code review for local git repos."
 readme = "README.md"
 license = {text = "MIT"}
 authors = [{name = "Martin Nimrichter"}]
 requires-python = ">=3.12"
 dependencies = ["openai>=1.0"]
+optional-dependencies = {anthropic = ["anthropic>=2.10"]}
 classifiers = [
     "Programming Language :: Python :: 3",
     "License :: OSI Approved :: MIT License",

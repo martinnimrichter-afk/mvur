@@ -19,13 +19,19 @@ runner from `$MVUR_HOME` with that virtualenv active.
 ## Step 1 — Run the runner
 
 ```
-python -m mvur <repo> [--range base..head] [--dirty] [--advance-tag] [--judge-json FILE]
+python -m mvur <repo> [--range base..head] [--dirty] [--security] [--advance-tag] [--judge-json FILE]
 ```
 
 - `<repo>` = a key in `$MVUR_HOME/config/repos.json` (not a path to the repo).
 - Without `--range`/`--dirty` the runner computes the range itself, from the tag
   `mvur/last` to `HEAD` (the baseline of the last review).
 - `--dirty` = review the uncommitted working tree (nothing committed yet).
+- `--security` = also run the expensive finders marked `"opt_in": true` in
+  `models.json`. Add it when the diff changes **login, sessions, roles/permissions,
+  secrets and keys, cryptography, an interface reachable from outside (new routes,
+  proxy), handling of uploaded files, or passes user input to SQL / a shell /
+  templates without escaping**. Otherwise do not. Say in the report whether it ran
+  and why.
 
 **Exit codes:**
 - **0 = OK.** In the summary the runner prints the path to the output directory
@@ -60,7 +66,12 @@ possible in a targeted way (a specific file / line range), not the whole file.
 `run_meta.json`. If MOST finders failed (or all of them), STOP: tell the user
 which finders failed and ask whether to finish the review with the remaining ones
 only, or to wait and run again. Under no circumstances advance the tag (Step 4)
-after a run where all finders failed — that diff would stay unreviewed forever.
+after a run where all finders failed or were skipped — that diff would stay unreviewed forever.
+
+**A limit is not "no findings".** A finder that was `skipped`, timed out, ran out of
+tokens or refused (`errors` in `run_meta.json`) said nothing about the diff. Its silence must not
+be counted as "no findings" or as a vote against another finder's finding; list it in
+the report as not having run.
 
 ## Step 2 — Judge checklist
 

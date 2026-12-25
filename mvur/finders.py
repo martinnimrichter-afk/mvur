@@ -54,6 +54,9 @@ class FinderResult:
     # debugging parse failures; without it a "0 findings + parse error" run
     # is undiagnosable (lesson from the first live run, 2026-08-18).
     raw: str = ""
+    # Reason why the finder was not called at all (the prompt exceeds the model's
+    # context). Not a failure, but not "no findings" either.
+    skipped: str = ""
 
 
 @dataclass(frozen=True)
@@ -65,6 +68,24 @@ class RunResult:
 
 def _estimate_tokens(text: str) -> int:
     return len(text) // 4
+
+
+# Context check: a cautious estimate (measured on real bundles: ~2.9 characters
+# per token for code) with a 10 % reserve.
+_CHARS_PER_TOKEN_SAFE = 2.5
+_CONTEXT_RESERVE = 0.9
+# After the call: fewer prompt tokens than characters/6 means the model truncated it.
+_CHARS_PER_TOKEN_MAX = 6
+
+
+def _context_skip_reason(finder_cfg: FinderCfg, system: str, user: str) -> str:
+    if not finder_cfg.context_tokens:
+        return ""
+    need = int(len(system + user) / _CHARS_PER_TOKEN_SAFE) + finder_cfg.max_output_tokens
+    limit = int(finder_cfg.context_tokens * _CONTEXT_RESERVE)
+    if need > limit:
+        return f"prompt ~{need} tokens (incl. output) > {limit} (context {finder_cfg.context_tokens})"
+    return ""
 
 
 def _cost_usd(tokens_in: int, tokens_out: int, finder_cfg: FinderCfg) -> float:
@@ -85,10 +106,14 @@ def estimate_cost(cfg: Config, context_text: str) -> float:
 # bigger), --trust is required for headless use (otherwise a Workspace
 # Trust prompt blocks). JSON discipline and read-only behaviour verified
 # with gemini-3.1-pro / gpt-5.6-sol / kimi-k3.
-_CURSOR_TIMEOUT_S = 600
+_CURSOR_TIMEOUT_S = 900
 # Two concurrent agent processes race on writing ~/.cursor/cli-config.json
 # (EPERM rename), so cursor-cli calls are serialized. Slower, but reliable.
 _CURSOR_LOCK = threading.Lock()
+# cursor-agent updates itself in place; a call that hits the launcher while it is
+# being rewritten fails with one of these. The update is done a moment later.
+_CURSOR_LAUNCHER_GLITCH = ("is not recognized as an internal or external command",
+                           "No prompt provided for print mode")
 
 
 def _cursor_agent_cmd() -> str:
@@ -113,18 +138,21 @@ def _call_cursor_cli(finder_cfg: FinderCfg, system: str, user: str) -> tuple[str
     """Run cursor-agent in print mode. Token usage is not reported by the
     CLI -> estimated len//4; price_per_m is 0 in config (subscription pool),
     so cost stays 0. Runs in a fresh empty temp dir: --trust applies to cwd
-    and the agent must not see any repo beyond the prompt content."""
+    and the agent must not see any repo beyond the prompt content. --mode ask is
+    read-only: the diff is untrusted input and print mode has shell and write tools."""
     prompt = f"{system}\n\n{user}"
     env = {**os.environ, "CURSOR_API_KEY": finder_cfg.api_key}
     with _CURSOR_LOCK, tempfile.TemporaryDirectory(prefix="mvur_cursor_") as tmpdir:
         r = subprocess.run(
-            [_cursor_agent_cmd(), "-p", "--output-format", "text", "--trust",
+            [_cursor_agent_cmd(), "-p", "--mode", "ask", "--output-format", "text", "--trust",
              "--model", finder_cfg.model],
             input=prompt, capture_output=True, text=True, encoding="utf-8",
             errors="replace", env=env, cwd=tmpdir, timeout=_CURSOR_TIMEOUT_S)
     if r.returncode != 0:
-        raise RuntimeError(
-            f"cursor-agent rc={r.returncode}: {(r.stderr or r.stdout or '')[:300]}")
+        out = r.stderr or r.stdout or ""
+        glitch = " (retryable: the launcher was being updated)" if any(
+            m in out for m in _CURSOR_LAUNCHER_GLITCH) else ""
+        raise RuntimeError(f"cursor-agent rc={r.returncode}{glitch}: {out[:300]}")
     text = (r.stdout or "").strip()
     if not text:
         # rc=0 with empty stdout happens in practice — a silent zero (same pattern
@@ -141,8 +169,11 @@ def _call_model(finder_cfg: FinderCfg, system: str, user: str) -> tuple[str, int
     goes through the agent subprocess, everything else via openai client."""
     if finder_cfg.provider == "cursor-cli":
         return _call_cursor_cli(finder_cfg, system, user)
+    if finder_cfg.provider == "anthropic":
+        from . import anthropic_client
+        return anthropic_client.call_anthropic(finder_cfg, system, user)
     client = OpenAI(base_url=finder_cfg.base_url, api_key=finder_cfg.api_key,
-                     timeout=_TIMEOUT_S)
+                     timeout=finder_cfg.timeout_s or _TIMEOUT_S)
     response = client.chat.completions.create(
         model=finder_cfg.model,
         messages=[
@@ -164,9 +195,18 @@ def _call_model(finder_cfg: FinderCfg, system: str, user: str) -> tuple[str, int
     if not text and reasoning:
         text = (f"[empty content; reasoning_content={len(reasoning)} chars — "
                 f"thinking consumed max_tokens? set extra_body thinking disabled]")
+    elif not text and getattr(response.choices[0], "finish_reason", None) == "length":
+        # Hidden thinking (seen with Gemini) used up max_tokens and left no trace
+        # but the finish reason.
+        text = "[empty content; finish_reason=length — thinking consumed max_tokens?]"
     usage = response.usage
     tokens_in = getattr(usage, "prompt_tokens", 0) if usage else 0
     tokens_out = getattr(usage, "completion_tokens", 0) if usage else 0
+    # Gemini's OpenAI-compatible endpoint reports thinking only in total_tokens,
+    # but bills it as output.
+    total = (getattr(usage, "total_tokens", 0) or 0) if usage else 0
+    if total > tokens_in + tokens_out:
+        tokens_out = total - tokens_in
     return text, tokens_in, tokens_out
 
 
@@ -206,10 +246,18 @@ def _retry_user_message(user: str, errors: list[str]) -> str:
 
 
 def _run_one_finder(finder_cfg: FinderCfg, system: str, user: str) -> FinderResult:
+    skip = _context_skip_reason(finder_cfg, system, user)
+    if skip:
+        return FinderResult(skipped=skip)
     try:
         text, tokens_in, tokens_out = _call_model_with_backoff_retry(finder_cfg, system, user)
     except Exception as exc:  # noqa: BLE001 - graceful degradation by design
         return FinderResult(errors=[f"{type(exc).__name__}: {exc}"], failed=True)
+    if finder_cfg.context_tokens and tokens_in and tokens_in < len(system + user) / _CHARS_PER_TOKEN_MAX:
+        return FinderResult(
+            errors=[f"prompt truncated by the model: prompt_tokens={tokens_in} "
+                    f"for {len(system + user)} characters"],
+            tokens_in=tokens_in, tokens_out=tokens_out, failed=True, raw=text)
 
     findings, errors = parse_jsonl(text, finder_cfg.name)
 
@@ -232,7 +280,8 @@ def _run_one_finder(finder_cfg: FinderCfg, system: str, user: str) -> FinderResu
         findings=findings, errors=errors,
         tokens_in=tokens_in, tokens_out=tokens_out,
         cost_usd=_cost_usd(tokens_in, tokens_out, finder_cfg),
-        failed=False, raw=text,
+        # nothing parseable even after the retry: not a clean review
+        failed=bool(errors and not findings), raw=text,
     )
 
 

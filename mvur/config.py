@@ -2,8 +2,8 @@
 key_file fallback. Never log or embed key values.
 
 `provider` is deliberately not validated against a list: "cursor-cli" selects
-the cursor-agent subprocess path, and any other value is treated as an
-OpenAI-compatible chat-completions endpoint. `dimension` IS validated, because
+the cursor-agent subprocess path, "anthropic" the official Anthropic SDK, and any
+other value is treated as an OpenAI-compatible chat-completions endpoint. `dimension` IS validated, because
 a typo there only surfaces deep inside the finder fan-out."""
 from __future__ import annotations
 import json
@@ -27,6 +27,14 @@ class FinderCfg:
     # (e.g. DeepSeek V4: {"thinking": {"type": "disabled"}} — thinking is ON
     # by default and silently eats max_tokens, leaving content empty).
     extra_body: dict = field(default_factory=dict)
+    # provider "anthropic" only: output_config.effort; empty = the client default
+    effort: str = ""
+    # Per-finder call timeout in seconds; 0 = the module default.
+    timeout_s: int = 0
+    # Context window of the model in tokens; 0 = no check. A prompt that would not
+    # fit is skipped, because Ollama truncates it silently and the result would
+    # look like "0 findings".
+    context_tokens: int = 0
 
 
 @dataclass(frozen=True)
@@ -74,7 +82,8 @@ def _prompts_dir(base_dir: Path) -> Path:
     return local if local.is_dir() else Path(__file__).parent.parent / "prompts"
 
 
-def load_config(base_dir: Path) -> Config:
+def load_config(base_dir: Path, security: bool = False) -> Config:
+    """`security=True` (CLI --security) also enables finders marked "opt_in": true."""
     cfg_dir = Path(base_dir) / "config"
     models = json.loads((cfg_dir / "models.json").read_text(encoding="utf-8"))
     repos_raw = json.loads((cfg_dir / "repos.json").read_text(encoding="utf-8"))
@@ -85,6 +94,8 @@ def load_config(base_dir: Path) -> Config:
     bad_dimensions: list[str] = []
     for entry in models.get("finders", []):
         if not entry.get("enabled", True):
+            continue
+        if entry.get("opt_in", False) and not security:
             continue
         # Collect every problem before raising: fixing one env var per rerun is
         # a bad loop when several finders are unconfigured.
@@ -106,6 +117,9 @@ def load_config(base_dir: Path) -> Config:
             price_in_per_m=float(entry.get("price_in_per_m", 0)),
             price_out_per_m=float(entry.get("price_out_per_m", 0)),
             extra_body=dict(entry.get("extra_body") or {}),
+            effort=str(entry.get("effort", "")),
+            timeout_s=int(entry.get("timeout_s", 0)),
+            context_tokens=int(entry.get("context_tokens", 0)),
         ))
     if missing_keys:
         raise RuntimeError("API key not found for finder(s): " + "; ".join(missing_keys))

@@ -116,3 +116,31 @@ def test_unknown_dimension_rejected_at_load_time(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError) as e:
         load_config(tmp_path)
     assert "deepseek-correctness" in str(e.value) and "corectness" in str(e.value)
+
+
+def test_opt_in_finder_runs_only_with_security(tmp_path, monkeypatch):
+    """An expensive finder marked opt_in runs only on request, and its missing
+    key is no obstacle when it is not requested."""
+    _write_cfg(tmp_path, monkeypatch)
+    p = tmp_path / "config" / "models.json"
+    raw = json.loads(p.read_text(encoding="utf-8"))
+    raw["finders"][0]["opt_in"] = True
+    p.write_text(json.dumps(raw), encoding="utf-8")
+    assert load_config(tmp_path).finders == []          # no key set, no error
+    with pytest.raises(RuntimeError):
+        load_config(tmp_path, security=True)
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-env-123")
+    assert [f.name for f in load_config(tmp_path, security=True).finders] == ["deepseek-correctness"]
+
+
+def test_effort_timeout_and_context_are_parsed(tmp_path, monkeypatch):
+    _write_cfg(tmp_path, monkeypatch)
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-env-123")
+    f = load_config(tmp_path).finders[0]
+    assert (f.effort, f.timeout_s, f.context_tokens) == ("", 0, 0)
+    p = tmp_path / "config" / "models.json"
+    raw = json.loads(p.read_text(encoding="utf-8"))
+    raw["finders"][0].update(effort="xhigh", timeout_s=900, context_tokens=65536)
+    p.write_text(json.dumps(raw), encoding="utf-8")
+    f = load_config(tmp_path).finders[0]
+    assert (f.effort, f.timeout_s, f.context_tokens) == ("xhigh", 900, 65536)

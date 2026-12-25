@@ -1,4 +1,6 @@
 from pathlib import Path
+import pytest
+
 from mvur.context_builder import build_context, render_context
 
 DIFF = """--- a/app.py
@@ -159,3 +161,44 @@ def test_secret_content_redacted_case_insensitive_and_extended_patterns(tmp_path
     assert "ghp_abcdefghij1234567890" not in text
     assert "-----BEGIN RSA PRIVATE KEY-----" not in text
     assert text.count("[REDACTED-SECRET]") >= 4
+
+
+def test_password_literals_and_account_password_pairs_are_redacted():
+    from mvur.context_builder import _redact_secrets
+    assert "Made-up-1" not in _redact_secrets("-Auth: (admin@example.com / Made-up-1x).")
+    assert "Made-up-1" not in _redact_secrets('password = "Made-up-1x"')
+    for leak in ('{"password": "Made-up-1x"}', "{'pwd': 'Made-up-1x'}", 'password = "two Made-up-1x words"',
+                 "DB_PASSWORD=Made-up-1x", 'passwd = f"Made-up-1x"', """password = "it's Made-up-1x\""""):
+        assert "Made-up-1" not in _redact_secrets(leak), leak
+    for code in ("https://unpkg.com/react@18.2.0/umd/react.production.min.js", "ssh://git@example.com/org/repository",
+                 "connect(password=password_hash)", 'PASSWORD = os.environ["PASSWORD"]'):
+        assert _redact_secrets(code) == code
+    # access to a password is not a password, the security finder has to see it
+    assert _redact_secrets('pw = vault["password"]') == 'pw = vault["password"]'
+    assert _redact_secrets("password = cfg.get('pw')") == "password = cfg.get('pw')"
+
+
+def test_security_model_is_rendered_and_redacted(tmp_path):
+    root = _mkrepo(tmp_path)
+    (root / "SECURITY.md").write_text("# Security model\nThe proxy sets X-Real-IP\nsk-abcdefghij1234567890\n", encoding="utf-8")
+    text = render_context(build_context(root, DIFF, ["app.py"]))
+    assert "## SECURITY MODEL" in text and "The proxy sets X-Real-IP" in text and "sk-abcdefghij" not in text
+
+
+def test_security_model_in_docs_and_without_claude_md(tmp_path):
+    root = _mkrepo(tmp_path)
+    assert "## SECURITY MODEL" not in render_context(build_context(root, DIFF, ["app.py"]))
+    (root / "CLAUDE.md").unlink()
+    (root / "docs").mkdir()
+    (root / "docs" / "SECURITY.md").write_text("the model in docs\n", encoding="utf-8")
+    text = render_context(build_context(root, DIFF, ["app.py"]))
+    assert "the model in docs" in text and "## PROJECT RULES" not in text
+
+
+@pytest.mark.parametrize("unit", ["a", "a.", "A_", "PASSWORD", "a@b.", 'password="'])
+def test_long_text_does_not_stall_the_redaction(unit):
+    import time
+    from mvur.context_builder import _redact_secrets
+    t0 = time.time()
+    _redact_secrets(unit * (60_000 // len(unit)))
+    assert time.time() - t0 < 3

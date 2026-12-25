@@ -231,3 +231,97 @@ def test_cursor_agent_cmd_without_localappdata_returns_bare_binary(monkeypatch):
     monkeypatch.setattr(finders.shutil, "which", lambda name: None)
     monkeypatch.setenv("LOCALAPPDATA", "")
     assert finders._cursor_agent_cmd() == "cursor-agent"
+
+
+def test_cursor_cli_launcher_rewritten_by_its_own_update_is_retryable(monkeypatch):
+    stderr = ("'SCRIPT_DIR:~0' is not recognized as an internal or external command,\n"
+              "operable program or batch file.\nError: No prompt provided for print mode\n")
+    reply = {"stderr": stderr}
+    monkeypatch.setattr(finders.subprocess, "run",
+                        lambda cmd, **kw: types.SimpleNamespace(returncode=1, stdout="", **reply))
+    with pytest.raises(RuntimeError) as e:
+        finders._call_cursor_cli(_cursor_cfg(), "SYS", "USER")
+    assert finders._is_retryable_error(e.value)
+    reply["stderr"] = "boom stderr"                      # an ordinary failure is not retried
+    with pytest.raises(RuntimeError) as e:
+        finders._call_cursor_cli(_cursor_cfg(), "SYS", "USER")
+    assert not finders._is_retryable_error(e.value)
+
+
+def _fake_openai(monkeypatch, content=GOOD_JSONL, finish="stop", usage=(10, 5, 15), seen=None):
+    msg = types.SimpleNamespace(content=content, reasoning_content=None, reasoning=None)
+    resp = types.SimpleNamespace(
+        choices=[types.SimpleNamespace(message=msg, finish_reason=finish)],
+        usage=types.SimpleNamespace(prompt_tokens=usage[0], completion_tokens=usage[1], total_tokens=usage[2]))
+
+    class FakeOpenAI:
+        def __init__(self, **kw):
+            (seen if seen is not None else {}).update(kw)
+            self.chat = types.SimpleNamespace(completions=types.SimpleNamespace(create=lambda **k: resp))
+    monkeypatch.setattr(finders, "OpenAI", FakeOpenAI)
+
+
+@pytest.mark.parametrize("usage, expected", [((82, 15, 247), (82, 165)), ((100, 40, 140), (100, 40))])
+def test_hidden_thinking_counts_as_output(monkeypatch, usage, expected):
+    """Gemini reports thinking only in total_tokens but bills it as output."""
+    _fake_openai(monkeypatch, usage=usage)
+    assert finders._call_model(_cfg(1).finders[0], "S", "U")[1:] == expected
+
+
+def test_empty_content_cut_by_length_is_a_visible_error(monkeypatch):
+    _fake_openai(monkeypatch, content="", finish="length")
+    text, _, _ = finders._call_model(_cfg(1).finders[0], "S", "U")
+    findings, errors = finders.parse_jsonl(text, "f0")
+    assert not findings and errors
+
+
+def _limited_cfg(context=10000, timeout_s=900):
+    return FinderCfg(name="cloud", provider="openai-compatible", base_url="http://x", api_key="k", model="m",
+                     dimension="testgap", max_output_tokens=1000, price_in_per_m=0, price_out_per_m=0,
+                     timeout_s=timeout_s, context_tokens=context)
+
+
+def test_a_prompt_over_the_context_is_skipped_without_a_call(monkeypatch):
+    called = []
+    monkeypatch.setattr(finders, "_call_model", lambda *a: called.append(1) or (GOOD_JSONL, 1, 1))
+    r = finders._run_one_finder(_limited_cfg(), "S", "x" * 30000)     # ~12000 + 1000 tokens > 9000
+    assert r.skipped and not r.failed and not called
+
+
+def test_a_prompt_that_fits_runs_and_no_limit_means_no_check(monkeypatch):
+    monkeypatch.setattr(finders, "_call_model", lambda fc, s, u: (GOOD_JSONL, len(s + u) // 3, 50))
+    r = finders._run_one_finder(_limited_cfg(), "S", "x" * 10000)
+    assert not r.skipped and not r.failed and len(r.findings) == 1
+    r = finders._run_one_finder(_cfg(1).finders[0], "S", "x" * 10_000_000)
+    assert not r.skipped and not r.failed
+
+
+def test_a_prompt_truncated_by_the_model_is_a_failure(monkeypatch):
+    monkeypatch.setattr(finders, "_call_model", lambda fc, s, u: (GOOD_JSONL, 100, 50))
+    r = finders._run_one_finder(_limited_cfg(), "S", "x" * 10000)
+    assert r.failed and "truncated" in r.errors[0]
+
+
+def test_timeout_per_finder(monkeypatch):
+    seen = {}
+    _fake_openai(monkeypatch, seen=seen)
+    finders._call_model(_limited_cfg(timeout_s=1200), "s", "u")
+    assert seen["timeout"] == 1200
+    finders._call_model(_cfg(1).finders[0], "s", "u")
+    assert seen["timeout"] == finders._TIMEOUT_S
+
+
+def test_an_answer_that_never_parses_is_a_failure_but_an_empty_one_is_not(monkeypatch):
+    monkeypatch.setattr(finders, "_call_model", lambda *a: ("[empty content; finish_reason=length]", 10, 5))
+    r = finders._run_one_finder(_cfg(1).finders[0], "S", "U")
+    assert r.failed and r.errors and not r.findings
+    monkeypatch.setattr(finders, "_call_model", lambda *a: ("", 10, 5))      # the contract allows it: nothing found
+    assert not finders._run_one_finder(_cfg(1).finders[0], "S", "U").failed
+
+
+def test_cursor_agent_runs_read_only(monkeypatch):
+    seen = []
+    monkeypatch.setattr(finders.subprocess, "run", lambda cmd, **kw: seen.extend(cmd) or types.SimpleNamespace(
+        returncode=0, stdout=GOOD_JSONL, stderr=""))
+    finders._call_cursor_cli(_cursor_cfg(), "SYS", "USER")
+    assert seen[seen.index("--mode") + 1] == "ask"
